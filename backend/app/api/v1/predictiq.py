@@ -1,0 +1,256 @@
+from typing import Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.deps import AuthContext, get_auth_context, require_roles
+from app.core.exceptions import NotFoundError
+from app.database.session import get_db
+from app.models.enums import MembershipRole
+from app.models.intelligence import ModelVersion
+from app.modules.predictiq.service import (
+    get_active_model,
+    get_invoice_prediction,
+    score_open_invoices,
+    train_model_for_org,
+)
+from app.services.audit import record_audit_log
+
+router = APIRouter(prefix="/predictiq", tags=["predictiq"])
+
+ADMIN_ROLES = (MembershipRole.OWNER, MembershipRole.ADMIN)
+WRITE_ROLES = (MembershipRole.OWNER, MembershipRole.ADMIN, MembershipRole.FINANCE)
+
+
+def _serialize_model(m: ModelVersion) -> dict[str, Any]:
+    return {
+        "id": str(m.id),
+        "version_tag": m.version_tag,
+        "dataset_source": m.dataset_source,
+        "classifier_algorithm": m.classifier_algorithm,
+        "regressor_algorithm": m.regressor_algorithm,
+        "calibration_method": m.calibration_method,
+        "train_window_start": m.train_window_start.isoformat() if m.train_window_start else None,
+        "train_window_end": m.train_window_end.isoformat() if m.train_window_end else None,
+        "test_window_start": m.test_window_start.isoformat() if m.test_window_start else None,
+        "test_window_end": m.test_window_end.isoformat() if m.test_window_end else None,
+        "feature_names": m.feature_names,
+        "metrics_json": m.metrics_json,
+        "is_active": m.is_active,
+        "created_at": m.created_at.isoformat(),
+    }
+
+
+@router.post("/train", status_code=status.HTTP_201_CREATED)
+def train_model_route(
+    ctx: AuthContext = Depends(require_roles(*ADMIN_ROLES)),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    mv = train_model_for_org(
+        db,
+        organization_id=ctx.organization_id,
+        actor_id=ctx.user_id,
+        request_id=ctx.request_id,
+    )
+    return _serialize_model(mv)
+
+
+@router.get("/models")
+def list_models_route(
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+) -> list[dict[str, Any]]:
+    models = (
+        db.execute(
+            select(ModelVersion)
+            .where(ModelVersion.organization_id == ctx.organization_id)
+            .order_by(ModelVersion.created_at.desc())
+        )
+        .scalars()
+        .all()
+    )
+    return [_serialize_model(m) for m in models]
+
+
+@router.get("/evaluations")
+def get_evaluations_route(
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    active = get_active_model(db, organization_id=ctx.organization_id)
+    if active is None:
+        return {"has_active_model": False, "active_model": None}
+    return {"has_active_model": True, "active_model": _serialize_model(active)}
+
+
+@router.post("/score")
+def score_open_invoices_route(
+    ctx: AuthContext = Depends(require_roles(*WRITE_ROLES)),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    items = score_open_invoices(
+        db,
+        organization_id=ctx.organization_id,
+        timezone_name=ctx.organization.timezone,
+    )
+    return {
+        "scored_count": len(items),
+        "high_risk_count": sum(1 for i in items if i["risk_tier"] == "high"),
+        "medium_risk_count": sum(1 for i in items if i["risk_tier"] == "medium"),
+        "low_risk_count": sum(1 for i in items if i["risk_tier"] == "low"),
+        "items": items,
+    }
+
+
+@router.post("/models/{version_tag}/activate")
+def activate_model_route(
+    version_tag: str,
+    ctx: AuthContext = Depends(require_roles(*ADMIN_ROLES)),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Roll back or switch active PredictIQ model version with audit trail."""
+    target = db.execute(
+        select(ModelVersion).where(
+            ModelVersion.organization_id == ctx.organization_id,
+            ModelVersion.version_tag == version_tag,
+        )
+    ).scalar_one_or_none()
+    if target is None:
+        raise NotFoundError(f"Model version '{version_tag}' not found.")
+
+    current_actives = (
+        db.execute(
+            select(ModelVersion).where(
+                ModelVersion.organization_id == ctx.organization_id,
+                ModelVersion.is_active.is_(True),
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for m in current_actives:
+        m.is_active = False
+    target.is_active = True
+    record_audit_log(
+        db,
+        organization_id=ctx.organization_id,
+        actor_id=ctx.user_id,
+        action="predictiq.model_activated",
+        entity_type="model_version",
+        entity_id=target.id,
+        request_id=ctx.request_id,
+        after_summary={"version_tag": target.version_tag},
+    )
+    db.commit()
+    db.refresh(target)
+    return _serialize_model(target)
+
+
+@router.get("/risk")
+def list_latest_risk_route(
+    review_capacity: int | None = Query(default=None, ge=1, le=500),
+    sort_by: str = Query(default="priority"),
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    active = get_active_model(db, organization_id=ctx.organization_id)
+    if active is None:
+        return {
+            "has_active_model": False,
+            "model_version": None,
+            "dataset_source": None,
+            "high_risk_count": 0,
+            "medium_risk_count": 0,
+            "low_risk_count": 0,
+            "eventual_recovery_note": (
+                "Late-payment probability is distinct from eventual recovery probability."
+            ),
+            "items": [],
+        }
+
+    import math
+
+    from app.models.intelligence import RiskPrediction
+    from app.models.receivables import Customer, Invoice
+
+    rows = db.execute(
+        select(RiskPrediction, Invoice, Customer.display_name)
+        .join(Invoice, Invoice.id == RiskPrediction.invoice_id)
+        .join(Customer, Customer.id == Invoice.customer_id)
+        .where(
+            RiskPrediction.organization_id == ctx.organization_id,
+            RiskPrediction.model_version_id == active.id,
+        )
+        .order_by(RiskPrediction.predicted_at.asc())
+    ).all()
+
+    latest_by_inv: dict[UUID, dict[str, Any]] = {}
+    for rp, inv, cust_name in rows:
+        bal_f = max(0.0, float(inv.outstanding_amount))
+        # Transparent operational priority: calibrated late_probability * log-scaled exposure
+        priority_score = round(float(rp.late_probability) * math.log1p(bal_f), 4)
+        latest_by_inv[inv.id] = {
+            "invoice_id": str(inv.id),
+            "invoice_number": inv.invoice_number,
+            "customer_id": str(inv.customer_id),
+            "customer_name": cust_name,
+            "due_date": inv.due_date.isoformat(),
+            "outstanding_amount": f"{inv.outstanding_amount:.2f}",
+            "model_version": active.version_tag,
+            "dataset_source": active.dataset_source,
+            "late_probability": rp.late_probability,
+            "collection_priority_score": priority_score,
+            "risk_tier": rp.risk_tier,
+            "expected_delay_days": rp.expected_delay_days,
+            "p10_delay_days": rp.p10_delay_days,
+            "p50_delay_days": rp.p50_delay_days,
+            "p90_delay_days": rp.p90_delay_days,
+            "insufficient_history": rp.insufficient_history,
+            "settled_history_count": rp.settled_history_count,
+            "top_drivers": rp.top_drivers,
+            "predicted_at": rp.predicted_at.isoformat(),
+        }
+
+    sort_key_map = {
+        "priority": lambda r: float(r["collection_priority_score"]),
+        "probability": lambda r: float(r["late_probability"]),
+        "exposure": lambda r: float(r["outstanding_amount"]),
+        "delay": lambda r: float(r["expected_delay_days"]),
+    }
+    key_fn = sort_key_map.get(sort_by, sort_key_map["priority"])
+    all_items = sorted(latest_by_inv.values(), key=key_fn, reverse=True)
+    for rank, item in enumerate(all_items, start=1):
+        item["priority_rank"] = rank
+    sliced = all_items[:review_capacity] if review_capacity else all_items
+
+    return {
+        "has_active_model": True,
+        "model_version": active.version_tag,
+        "dataset_source": active.dataset_source,
+        "total_scored": len(all_items),
+        "review_capacity": review_capacity,
+        "sort_by": sort_by,
+        "high_risk_count": sum(1 for i in all_items if i["risk_tier"] == "high"),
+        "medium_risk_count": sum(1 for i in all_items if i["risk_tier"] == "medium"),
+        "low_risk_count": sum(1 for i in all_items if i["risk_tier"] == "low"),
+        "eventual_recovery_note": (
+            "Late-payment probability estimates timing risk only — "
+            "not eventual recovery probability."
+        ),
+        "items": sliced,
+    }
+
+
+@router.get("/invoices/{invoice_id}")
+def get_invoice_prediction_route(
+    invoice_id: UUID,
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return get_invoice_prediction(
+        db,
+        organization_id=ctx.organization_id,
+        invoice_id=invoice_id,
+    )

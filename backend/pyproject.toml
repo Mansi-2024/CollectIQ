@@ -1,0 +1,77 @@
+[project]
+name = "collectiq-backend"
+version = "0.1.0"
+description = "CollectIQ backend modular monolith — FastAPI, SQLAlchemy, Alembic, Celery, and ML/AI foundations."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    # Web & API
+    "fastapi[standard]>=0.115.12,<1.0",
+    "uvicorn[standard]>=0.34.0,<1.0",
+    "pydantic>=2.10.0,<3.0",
+    "pydantic-settings>=2.7.0,<3.0",
+    "python-multipart>=0.0.20,<1.0",
+    # Database
+    "sqlalchemy>=2.0.38,<3.0",
+    "alembic>=1.14.1,<2.0",
+    "psycopg[binary]>=3.2.4,<4.0",
+    # Background jobs & cache
+    "redis>=5.2.1,<7.0",
+    "celery>=5.4.0,<6.0",
+    # Data processing
+    "pandas>=2.2.3,<3.0",
+    "numpy>=2.1.0,<3.0",
+    "openpyxl>=3.1.5,<4.0",
+    # PDF & optional OCR
+    "pymupdf>=1.25.0,<2.0",
+    "pdfplumber>=0.11.5,<1.0",
+    "pytesseract>=0.3.13,<1.0",
+    "pillow>=11.1.0,<12.0",
+    # Machine learning
+    "scikit-learn>=1.6.1,<2.0",
+    "xgboost>=2.1.4,<4.0",
+    "scipy>=1.15.1,<2.0",
+    "joblib>=1.4.2,<2.0",
+    "pwdlib[argon2]>=0.2.1,<1.0",
+    "pyjwt>=2.10.1,<3.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.4,<9.0",
+    "pytest-asyncio>=0.25.3,<1.0",
+    "httpx>=0.28.1,<1.0",
+    "ruff>=0.9.6,<1.0",
+    "mypy>=1.15.0,<2.0",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["app", "tests"]
+extend-exclude = ["migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "N", "W"]
+ignore = ["B008"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.mypy]
+python_version = "3.12"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+check_untyped_defs = true
+ignore_missing_imports = true
+exclude = ["migrations/versions"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-v --strict-markers"

@@ -1,0 +1,30 @@
+{
+  "dataset_version": "2.0.0-synthetic",
+  "dataset_type": "synthetic",
+  "disclaimer": "100% synthetic Indian MSME receivables dataset generated probabilistically for development, testing, and ML prototyping. Not real pilot customer data.",
+  "seed": 20261223,
+  "window_start": "2025-06-28",
+  "as_of_date": "2026-12-20",
+  "counts": {
+    "businesses": 20,
+    "customers": 500,
+    "invoices": 5086,
+    "settled_invoices": 4481,
+    "late_settled_invoices": 3300,
+    "payments": 6488,
+    "obligations": 100,
+    "tally_sample_rows": 50,
+    "zoho_sample_rows": 50,
+    "payment_sample_rows": 60
+  },
+  "files": [
+    "businesses_synthetic.csv",
+    "customers_synthetic.csv",
+    "invoices_synthetic.csv",
+    "payments_synthetic.csv",
+    "obligations_synthetic.csv",
+    "tally_sample_import.csv",
+    "zoho_sample_import.csv",
+    "payments_sample_import.csv"
+  ]
+}

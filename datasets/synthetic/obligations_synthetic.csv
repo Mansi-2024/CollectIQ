@@ -1,0 +1,101 @@
+obligation_code,business_code,name,category,amount,due_date,recurrence,status
+OBL-0001,MSME-01,Monthly Salaries & Wages,salaries,560362.00,2026-12-25,monthly,planned
+OBL-0002,MSME-01,Factory / Warehouse Rent,rent,125448.00,2026-12-30,monthly,planned
+OBL-0003,MSME-01,Industrial Electricity Bill,electricity,61359.00,2027-01-07,monthly,planned
+OBL-0004,MSME-01,Raw Material Supplier Payable,supplier,334797.00,2027-01-11,monthly,planned
+OBL-0005,MSME-01,Working Capital Loan EMI,loan_emi,90673.00,2027-01-16,monthly,planned
+OBL-0006,MSME-02,Monthly Salaries & Wages,salaries,515879.00,2026-12-25,monthly,planned
+OBL-0007,MSME-02,Factory / Warehouse Rent,rent,121406.00,2026-12-30,monthly,planned
+OBL-0008,MSME-02,Industrial Electricity Bill,electricity,50559.00,2027-01-07,monthly,planned
+OBL-0009,MSME-02,Raw Material Supplier Payable,supplier,248593.00,2027-01-11,monthly,planned
+OBL-0010,MSME-02,Working Capital Loan EMI,loan_emi,118397.00,2027-01-16,monthly,planned
+OBL-0011,MSME-03,Monthly Salaries & Wages,salaries,489666.00,2026-12-25,monthly,planned
+OBL-0012,MSME-03,Factory / Warehouse Rent,rent,117757.00,2026-12-30,monthly,planned
+OBL-0013,MSME-03,Industrial Electricity Bill,electricity,53012.00,2027-01-07,monthly,planned
+OBL-0014,MSME-03,Raw Material Supplier Payable,supplier,275542.00,2027-01-11,monthly,planned
+OBL-0015,MSME-03,Working Capital Loan EMI,loan_emi,91158.00,2027-01-16,monthly,planned
+OBL-0016,MSME-04,Monthly Salaries & Wages,salaries,519179.00,2026-12-25,monthly,planned
+OBL-0017,MSME-04,Factory / Warehouse Rent,rent,91601.00,2026-12-30,monthly,planned
+OBL-0018,MSME-04,Industrial Electricity Bill,electricity,73348.00,2027-01-07,monthly,planned
+OBL-0019,MSME-04,Raw Material Supplier Payable,supplier,245461.00,2027-01-11,monthly,planned
+OBL-0020,MSME-04,Working Capital Loan EMI,loan_emi,127607.00,2027-01-16,monthly,planned
+OBL-0021,MSME-05,Monthly Salaries & Wages,salaries,362567.00,2026-12-25,monthly,planned
+OBL-0022,MSME-05,Factory / Warehouse Rent,rent,83345.00,2026-12-30,monthly,planned
+OBL-0023,MSME-05,Industrial Electricity Bill,electricity,69979.00,2027-01-07,monthly,planned
+OBL-0024,MSME-05,Raw Material Supplier Payable,supplier,366343.00,2027-01-11,monthly,planned
+OBL-0025,MSME-05,Working Capital Loan EMI,loan_emi,82628.00,2027-01-16,monthly,planned
+OBL-0026,MSME-06,Monthly Salaries & Wages,salaries,452056.00,2026-12-25,monthly,planned
+OBL-0027,MSME-06,Factory / Warehouse Rent,rent,137084.00,2026-12-30,monthly,planned
+OBL-0028,MSME-06,Industrial Electricity Bill,electricity,71706.00,2027-01-07,monthly,planned
+OBL-0029,MSME-06,Raw Material Supplier Payable,supplier,275976.00,2027-01-11,monthly,planned
+OBL-0030,MSME-06,Working Capital Loan EMI,loan_emi,115055.00,2027-01-16,monthly,planned
+OBL-0031,MSME-07,Monthly Salaries & Wages,salaries,410085.00,2026-12-25,monthly,planned
+OBL-0032,MSME-07,Factory / Warehouse Rent,rent,132928.00,2026-12-30,monthly,planned
+OBL-0033,MSME-07,Industrial Electricity Bill,electricity,61317.00,2027-01-07,monthly,planned
+OBL-0034,MSME-07,Raw Material Supplier Payable,supplier,348548.00,2027-01-11,monthly,planned
+OBL-0035,MSME-07,Working Capital Loan EMI,loan_emi,85614.00,2027-01-16,monthly,planned
+OBL-0036,MSME-08,Monthly Salaries & Wages,salaries,419647.00,2026-12-25,monthly,planned
+OBL-0037,MSME-08,Factory / Warehouse Rent,rent,130033.00,2026-12-30,monthly,planned
+OBL-0038,MSME-08,Industrial Electricity Bill,electricity,54622.00,2027-01-07,monthly,planned
+OBL-0039,MSME-08,Raw Material Supplier Payable,supplier,249060.00,2027-01-11,monthly,planned
+OBL-0040,MSME-08,Working Capital Loan EMI,loan_emi,102976.00,2027-01-16,monthly,planned
+OBL-0041,MSME-09,Monthly Salaries & Wages,salaries,473244.00,2026-12-25,monthly,planned
+OBL-0042,MSME-09,Factory / Warehouse Rent,rent,118065.00,2026-12-30,monthly,planned
+OBL-0043,MSME-09,Industrial Electricity Bill,electricity,69828.00,2027-01-07,monthly,planned
+OBL-0044,MSME-09,Raw Material Supplier Payable,supplier,241330.00,2027-01-11,monthly,planned
+OBL-0045,MSME-09,Working Capital Loan EMI,loan_emi,97408.00,2027-01-16,monthly,planned
+OBL-0046,MSME-10,Monthly Salaries & Wages,salaries,427639.00,2026-12-25,monthly,planned
+OBL-0047,MSME-10,Factory / Warehouse Rent,rent,130869.00,2026-12-30,monthly,planned
+OBL-0048,MSME-10,Industrial Electricity Bill,electricity,59469.00,2027-01-07,monthly,planned
+OBL-0049,MSME-10,Raw Material Supplier Payable,supplier,330703.00,2027-01-11,monthly,planned
+OBL-0050,MSME-10,Working Capital Loan EMI,loan_emi,119244.00,2027-01-16,monthly,planned
+OBL-0051,MSME-11,Monthly Salaries & Wages,salaries,315985.00,2026-12-25,monthly,planned
+OBL-0052,MSME-11,Factory / Warehouse Rent,rent,104320.00,2026-12-30,monthly,planned
+OBL-0053,MSME-11,Industrial Electricity Bill,electricity,65465.00,2027-01-07,monthly,planned
+OBL-0054,MSME-11,Raw Material Supplier Payable,supplier,305242.00,2027-01-11,monthly,planned
+OBL-0055,MSME-11,Working Capital Loan EMI,loan_emi,86111.00,2027-01-16,monthly,planned
+OBL-0056,MSME-12,Monthly Salaries & Wages,salaries,468096.00,2026-12-25,monthly,planned
+OBL-0057,MSME-12,Factory / Warehouse Rent,rent,124161.00,2026-12-30,monthly,planned
+OBL-0058,MSME-12,Industrial Electricity Bill,electricity,49091.00,2027-01-07,monthly,planned
+OBL-0059,MSME-12,Raw Material Supplier Payable,supplier,270347.00,2027-01-11,monthly,planned
+OBL-0060,MSME-12,Working Capital Loan EMI,loan_emi,112026.00,2027-01-16,monthly,planned
+OBL-0061,MSME-13,Monthly Salaries & Wages,salaries,375381.00,2026-12-25,monthly,planned
+OBL-0062,MSME-13,Factory / Warehouse Rent,rent,108518.00,2026-12-30,monthly,planned
+OBL-0063,MSME-13,Industrial Electricity Bill,electricity,70097.00,2027-01-07,monthly,planned
+OBL-0064,MSME-13,Raw Material Supplier Payable,supplier,382507.00,2027-01-11,monthly,planned
+OBL-0065,MSME-13,Working Capital Loan EMI,loan_emi,98965.00,2027-01-16,monthly,planned
+OBL-0066,MSME-14,Monthly Salaries & Wages,salaries,383031.00,2026-12-25,monthly,planned
+OBL-0067,MSME-14,Factory / Warehouse Rent,rent,119053.00,2026-12-30,monthly,planned
+OBL-0068,MSME-14,Industrial Electricity Bill,electricity,45919.00,2027-01-07,monthly,planned
+OBL-0069,MSME-14,Raw Material Supplier Payable,supplier,316935.00,2027-01-11,monthly,planned
+OBL-0070,MSME-14,Working Capital Loan EMI,loan_emi,90651.00,2027-01-16,monthly,planned
+OBL-0071,MSME-15,Monthly Salaries & Wages,salaries,518505.00,2026-12-25,monthly,planned
+OBL-0072,MSME-15,Factory / Warehouse Rent,rent,102536.00,2026-12-30,monthly,planned
+OBL-0073,MSME-15,Industrial Electricity Bill,electricity,50686.00,2027-01-07,monthly,planned
+OBL-0074,MSME-15,Raw Material Supplier Payable,supplier,276439.00,2027-01-11,monthly,planned
+OBL-0075,MSME-15,Working Capital Loan EMI,loan_emi,79661.00,2027-01-16,monthly,planned
+OBL-0076,MSME-16,Monthly Salaries & Wages,salaries,526350.00,2026-12-25,monthly,planned
+OBL-0077,MSME-16,Factory / Warehouse Rent,rent,121350.00,2026-12-30,monthly,planned
+OBL-0078,MSME-16,Industrial Electricity Bill,electricity,55914.00,2027-01-07,monthly,planned
+OBL-0079,MSME-16,Raw Material Supplier Payable,supplier,230249.00,2027-01-11,monthly,planned
+OBL-0080,MSME-16,Working Capital Loan EMI,loan_emi,75378.00,2027-01-16,monthly,planned
+OBL-0081,MSME-17,Monthly Salaries & Wages,salaries,530071.00,2026-12-25,monthly,planned
+OBL-0082,MSME-17,Factory / Warehouse Rent,rent,116438.00,2026-12-30,monthly,planned
+OBL-0083,MSME-17,Industrial Electricity Bill,electricity,47087.00,2027-01-07,monthly,planned
+OBL-0084,MSME-17,Raw Material Supplier Payable,supplier,322871.00,2027-01-11,monthly,planned
+OBL-0085,MSME-17,Working Capital Loan EMI,loan_emi,126132.00,2027-01-16,monthly,planned
+OBL-0086,MSME-18,Monthly Salaries & Wages,salaries,339741.00,2026-12-25,monthly,planned
+OBL-0087,MSME-18,Factory / Warehouse Rent,rent,116916.00,2026-12-30,monthly,planned
+OBL-0088,MSME-18,Industrial Electricity Bill,electricity,63886.00,2027-01-07,monthly,planned
+OBL-0089,MSME-18,Raw Material Supplier Payable,supplier,295960.00,2027-01-11,monthly,planned
+OBL-0090,MSME-18,Working Capital Loan EMI,loan_emi,83673.00,2027-01-16,monthly,planned
+OBL-0091,MSME-19,Monthly Salaries & Wages,salaries,360115.00,2026-12-25,monthly,planned
+OBL-0092,MSME-19,Factory / Warehouse Rent,rent,128691.00,2026-12-30,monthly,planned
+OBL-0093,MSME-19,Industrial Electricity Bill,electricity,43589.00,2027-01-07,monthly,planned
+OBL-0094,MSME-19,Raw Material Supplier Payable,supplier,338129.00,2027-01-11,monthly,planned
+OBL-0095,MSME-19,Working Capital Loan EMI,loan_emi,81577.00,2027-01-16,monthly,planned
+OBL-0096,MSME-20,Monthly Salaries & Wages,salaries,518014.00,2026-12-25,monthly,planned
+OBL-0097,MSME-20,Factory / Warehouse Rent,rent,83423.00,2026-12-30,monthly,planned
+OBL-0098,MSME-20,Industrial Electricity Bill,electricity,73666.00,2027-01-07,monthly,planned
+OBL-0099,MSME-20,Raw Material Supplier Payable,supplier,345730.00,2027-01-11,monthly,planned
+OBL-0100,MSME-20,Working Capital Loan EMI,loan_emi,110272.00,2027-01-16,monthly,planned

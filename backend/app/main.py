@@ -54,6 +54,58 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    def _attach_cors_headers_if_allowed(request: Request, response: Response) -> Response:
+        """Ensure allowed origins still receive CORS headers on 429/500/503 responses.
+
+        Starlette invokes ServerErrorMiddleware outside CORSMiddleware, so unhandled 500s
+        and early middleware returns otherwise omit Access-Control-Allow-Origin and appear
+        in browsers as opaque 'Failed to fetch' errors.
+        """
+        origin = request.headers.get("origin")
+        if origin and origin in settings.cors_origins:
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Access-Control-Allow-Credentials"] = "true"
+            existing_vary = response.headers.get("Vary", "")
+            if "origin" not in existing_vary.lower():
+                response.headers["Vary"] = f"{existing_vary}, Origin".strip(", ")
+        return response
+
+    @app.middleware("http")
+    async def security_and_tracing_middleware(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+        request.state.request_id = request_id
+
+        if request.url.path in _RATE_LIMITED_PATHS and settings.app_env != "test":
+            client_ip = request.client.host if request.client else "unknown"
+            if not _sensitive_limiter.allow(f"{client_ip}:{request.url.path}"):
+                limited = JSONResponse(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    content={
+                        "error": {
+                            "code": "RATE_LIMIT_EXCEEDED",
+                            "message": "Too many requests. Please wait a moment and try again.",
+                            "details": None,
+                            "request_id": request_id,
+                        }
+                    },
+                )
+                limited.headers["X-Request-ID"] = request_id
+                return _attach_cors_headers_if_allowed(request, limited)
+
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        if settings.app_env == "production":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        return response
+
+    # Register CORSMiddleware LAST so Starlette places it OUTSIDE security_and_tracing_middleware
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -68,42 +120,9 @@ def create_app() -> FastAPI:
         ],
     )
 
-    @app.middleware("http")
-    async def security_and_tracing_middleware(
-        request: Request,
-        call_next: Callable[[Request], Awaitable[Response]],
-    ) -> Response:
-        request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
-        request.state.request_id = request_id
-
-        if request.url.path in _RATE_LIMITED_PATHS and settings.app_env != "test":
-            client_ip = request.client.host if request.client else "unknown"
-            if not _sensitive_limiter.allow(f"{client_ip}:{request.url.path}"):
-                return JSONResponse(
-                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    content={
-                        "error": {
-                            "code": "RATE_LIMIT_EXCEEDED",
-                            "message": "Too many requests. Please wait a moment and try again.",
-                            "details": None,
-                            "request_id": request_id,
-                        }
-                    },
-                )
-
-        response = await call_next(request)
-        response.headers["X-Request-ID"] = request_id
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-        if settings.app_env == "production":
-            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-        return response
-
     @app.exception_handler(CollectIQError)
     async def collectiq_error_handler(request: Request, exc: CollectIQError) -> JSONResponse:
-        return JSONResponse(
+        resp = JSONResponse(
             status_code=exc.status_code,
             content={
                 "error": {
@@ -114,10 +133,11 @@ def create_app() -> FastAPI:
                 }
             },
         )
+        return _attach_cors_headers_if_allowed(request, resp)
 
     @app.exception_handler(HTTPException)
     async def http_error_handler(request: Request, exc: HTTPException) -> JSONResponse:
-        return JSONResponse(
+        resp = JSONResponse(
             status_code=exc.status_code,
             content={
                 "error": {
@@ -128,13 +148,14 @@ def create_app() -> FastAPI:
                 }
             },
         )
+        return _attach_cors_headers_if_allowed(request, resp)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error_handler(
         request: Request,
         exc: RequestValidationError,
     ) -> JSONResponse:
-        return JSONResponse(
+        resp = JSONResponse(
             status_code=422,
             content={
                 "error": {
@@ -145,38 +166,58 @@ def create_app() -> FastAPI:
                 }
             },
         )
+        return _attach_cors_headers_if_allowed(request, resp)
 
     @app.exception_handler(OperationalError)
     async def database_unavailable(request: Request, exc: OperationalError) -> JSONResponse:
-        return JSONResponse(
+        request_id = getattr(request.state, "request_id", None)
+        logger.error(
+            "Database operational error (request_id=%s): %s",
+            request_id,
+            type(exc).__name__,
+        )
+        resp = JSONResponse(
             status_code=503,
             content={
                 "error": {
                     "code": "DATABASE_UNAVAILABLE",
                     "message": "Database unavailable. Check PostgreSQL and migrations.",
-                    "request_id": getattr(request.state, "request_id", None),
+                    "request_id": request_id,
                 }
             },
         )
+        return _attach_cors_headers_if_allowed(request, resp)
 
     @app.exception_handler(Exception)
     async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
-        logger.error(
-            "Unhandled error (request_id=%s): %s",
-            getattr(request.state, "request_id", None),
-            exc.__class__.__name__,
-        )
-        return JSONResponse(
+        request_id = getattr(request.state, "request_id", None)
+        orig = getattr(exc, "orig", None)
+        pgcode = getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)
+        if pgcode:
+            logger.error(
+                "Unhandled error (request_id=%s): %s (sqlstate=%s)",
+                request_id,
+                exc.__class__.__name__,
+                pgcode,
+            )
+        else:
+            logger.error(
+                "Unhandled error (request_id=%s): %s",
+                request_id,
+                exc.__class__.__name__,
+            )
+        resp = JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={
                 "error": {
                     "code": "INTERNAL_SERVER_ERROR",
-                    "message": "An unexpected error occurred.",
+                    "message": "An unexpected server error occurred. Please try again shortly.",
                     "details": None,
-                    "request_id": getattr(request.state, "request_id", None),
+                    "request_id": request_id,
                 }
             },
         )
+        return _attach_cors_headers_if_allowed(request, resp)
 
     @app.get("/live", tags=["system"])
     def liveness_check() -> dict[str, str]:

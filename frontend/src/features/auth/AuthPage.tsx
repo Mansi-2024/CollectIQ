@@ -1,8 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Eye, EyeOff, ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { z } from "zod";
 import { ErrorBanner } from "@/components/ui/States";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -32,9 +32,17 @@ type RegisterFormValues = z.infer<typeof registerSchema>;
 
 export function AuthPage() {
   const { login, register: registerOrg } = useAuth();
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const location = useLocation();
+  const [mode, setMode] = useState<"login" | "register">(() =>
+    location.pathname === "/register" ? "register" : "login",
+  );
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMode(location.pathname === "/register" ? "register" : "login");
+    setFormError(null);
+  }, [location.pathname]);
 
   const loginForm = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),

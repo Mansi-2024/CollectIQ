@@ -11,11 +11,14 @@ from app.database.session import get_db
 from app.models.enums import MembershipRole
 from app.models.intelligence import ModelVersion
 from app.modules.predictiq.service import (
+    ensure_model_and_scores_for_org,
     get_active_model,
     get_invoice_prediction,
+    get_model_availability_status,
     score_open_invoices,
     train_model_for_org,
 )
+from app.modules.receivables.money import business_today
 from app.services.audit import record_audit_log
 
 router = APIRouter(prefix="/predictiq", tags=["predictiq"])
@@ -79,10 +82,22 @@ def get_evaluations_route(
     ctx: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    ensure_model_and_scores_for_org(
+        db,
+        organization_id=ctx.organization_id,
+        actor_id=ctx.user_id,
+        timezone_name=ctx.organization.timezone,
+        score_missing_only=True,
+    )
     active = get_active_model(db, organization_id=ctx.organization_id)
+    avail = get_model_availability_status(db, organization_id=ctx.organization_id)
     if active is None:
-        return {"has_active_model": False, "active_model": None}
-    return {"has_active_model": True, "active_model": _serialize_model(active)}
+        return {"has_active_model": False, "active_model": None, "availability": avail}
+    return {
+        "has_active_model": True,
+        "active_model": _serialize_model(active),
+        "availability": avail,
+    }
 
 
 @router.post("/score")
@@ -155,15 +170,26 @@ def list_latest_risk_route(
     ctx: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    ensure_model_and_scores_for_org(
+        db,
+        organization_id=ctx.organization_id,
+        actor_id=ctx.user_id,
+        timezone_name=ctx.organization.timezone,
+        score_missing_only=True,
+    )
     active = get_active_model(db, organization_id=ctx.organization_id)
+    avail = get_model_availability_status(db, organization_id=ctx.organization_id)
     if active is None:
         return {
             "has_active_model": False,
+            "availability": avail,
             "model_version": None,
             "dataset_source": None,
             "high_risk_count": 0,
             "medium_risk_count": 0,
             "low_risk_count": 0,
+            "already_overdue_count": 0,
+            "insufficient_history_count": 0,
             "eventual_recovery_note": (
                 "Late-payment probability is distinct from eventual recovery probability."
             ),
@@ -175,6 +201,7 @@ def list_latest_risk_route(
     from app.models.intelligence import RiskPrediction
     from app.models.receivables import Customer, Invoice
 
+    today = business_today(ctx.organization.timezone)
     rows = db.execute(
         select(RiskPrediction, Invoice, Customer.display_name)
         .join(Invoice, Invoice.id == RiskPrediction.invoice_id)
@@ -188,7 +215,14 @@ def list_latest_risk_route(
 
     latest_by_inv: dict[UUID, dict[str, Any]] = {}
     for rp, inv, cust_name in rows:
+        if (
+            inv.outstanding_amount <= 0
+            or inv.status in {"paid", "cancelled", "written_off", "draft"}
+        ):
+            continue
         bal_f = max(0.0, float(inv.outstanding_amount))
+        dpd = max(0, (today - inv.due_date).days)
+        is_overdue = dpd > 0
         # Transparent operational priority: calibrated late_probability * log-scaled exposure
         priority_score = round(float(rp.late_probability) * math.log1p(bal_f), 4)
         latest_by_inv[inv.id] = {
@@ -197,6 +231,22 @@ def list_latest_risk_route(
             "customer_id": str(inv.customer_id),
             "customer_name": cust_name,
             "due_date": inv.due_date.isoformat(),
+            "days_past_due": dpd,
+            "is_already_overdue": is_overdue,
+            "prediction_scope": (
+                "overdue_remaining_delay" if is_overdue else "pre_due_late_risk"
+            ),
+            "eligibility_note": (
+                f"Already {dpd} day(s) overdue. Showing observed overdue status with "
+                "estimated payment timing range rather than future late risk."
+                if is_overdue
+                else (
+                    "Limited customer payment history (<3 paid invoices); estimate uses "
+                    "wider timing range."
+                    if rp.insufficient_history
+                    else "Eligible upcoming invoice scored from prior settled history."
+                )
+            ),
             "outstanding_amount": f"{inv.outstanding_amount:.2f}",
             "model_version": active.version_tag,
             "dataset_source": active.dataset_source,
@@ -227,6 +277,7 @@ def list_latest_risk_route(
 
     return {
         "has_active_model": True,
+        "availability": avail,
         "model_version": active.version_tag,
         "dataset_source": active.dataset_source,
         "total_scored": len(all_items),
@@ -235,6 +286,8 @@ def list_latest_risk_route(
         "high_risk_count": sum(1 for i in all_items if i["risk_tier"] == "high"),
         "medium_risk_count": sum(1 for i in all_items if i["risk_tier"] == "medium"),
         "low_risk_count": sum(1 for i in all_items if i["risk_tier"] == "low"),
+        "already_overdue_count": sum(1 for i in all_items if i["is_already_overdue"]),
+        "insufficient_history_count": sum(1 for i in all_items if i["insufficient_history"]),
         "eventual_recovery_note": (
             "Late-payment probability estimates timing risk only — "
             "not eventual recovery probability."

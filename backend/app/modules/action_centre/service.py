@@ -44,7 +44,7 @@ def list_unified_actions(
     category: str | None = None,
     priority: str | None = None,
     search: str | None = None,
-    opening_cash_hint: str = "0.00",
+    opening_cash_hint: str | None = None,
     timezone_name: str = "Asia/Kolkata",
 ) -> dict[str, Any]:
     today = business_today(timezone_name)
@@ -269,13 +269,18 @@ def list_unified_actions(
                 }
             )
 
-    # 7. CashIQ Shortfall Indicator
+    # 7. CashIQ Shortfall Indicator (uses exact shared opening_cash; skips if unknown)
     from decimal import Decimal
 
+    resolved_opening: Decimal | None = (
+        to_money(Decimal(opening_cash_hint))
+        if opening_cash_hint is not None and opening_cash_hint.strip() != ""
+        else None
+    )
     rescue = generate_cash_rescue_plan(
         db,
         organization_id=organization_id,
-        opening_cash=to_money(Decimal(opening_cash_hint)),
+        opening_cash=resolved_opening,
         horizon_weeks=8,
         max_actions=1,
         timezone_name=timezone_name,
@@ -294,10 +299,11 @@ def list_unified_actions(
                 "invoice_number": None,
                 "amount": sf["shortfall_amount"],
                 "reason": (
-                    f"Projected cash shortage in {sf['label']} (bal −₹{sf['shortfall_amount']})."
+                    f"Projected cash shortage in {sf['label']} "
+                    f"(shortfall ₹{sf['shortfall_amount']})."
                 ),
                 "recommended_next_step": (
-                    "Open Cash Rescue Planner to review prioritized collections."
+                    "Open Manage cash shortfall to review prioritized collections."
                 ),
                 "due_date": sf["deadline_date"],
                 "status": "open",

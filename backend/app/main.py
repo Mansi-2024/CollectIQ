@@ -121,7 +121,7 @@ def create_app() -> FastAPI:
     )
 
     @app.exception_handler(CollectIQError)
-    async def collectiq_error_handler(request: Request, exc: CollectIQError) -> JSONResponse:
+    async def collectiq_error_handler(request: Request, exc: CollectIQError) -> Response:
         resp = JSONResponse(
             status_code=exc.status_code,
             content={
@@ -136,7 +136,7 @@ def create_app() -> FastAPI:
         return _attach_cors_headers_if_allowed(request, resp)
 
     @app.exception_handler(HTTPException)
-    async def http_error_handler(request: Request, exc: HTTPException) -> JSONResponse:
+    async def http_error_handler(request: Request, exc: HTTPException) -> Response:
         resp = JSONResponse(
             status_code=exc.status_code,
             content={
@@ -154,7 +154,7 @@ def create_app() -> FastAPI:
     async def validation_error_handler(
         request: Request,
         exc: RequestValidationError,
-    ) -> JSONResponse:
+    ) -> Response:
         resp = JSONResponse(
             status_code=422,
             content={
@@ -169,7 +169,7 @@ def create_app() -> FastAPI:
         return _attach_cors_headers_if_allowed(request, resp)
 
     @app.exception_handler(OperationalError)
-    async def database_unavailable(request: Request, exc: OperationalError) -> JSONResponse:
+    async def database_unavailable(request: Request, exc: OperationalError) -> Response:
         request_id = getattr(request.state, "request_id", None)
         logger.error(
             "Database operational error (request_id=%s): %s",
@@ -189,7 +189,7 @@ def create_app() -> FastAPI:
         return _attach_cors_headers_if_allowed(request, resp)
 
     @app.exception_handler(Exception)
-    async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    async def unhandled_error_handler(request: Request, exc: Exception) -> Response:
         request_id = getattr(request.state, "request_id", None)
         orig = getattr(exc, "orig", None)
         pgcode = getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)

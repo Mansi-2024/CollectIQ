@@ -19,16 +19,24 @@ import type { AuditLogItem, ReceivablesOverview } from "@/types/api";
 import { formatINR, formatShortDate } from "@/utils/format";
 
 interface ForecastSnapshot {
+  opening_cash?: string | null;
+  opening_cash_status?: "provided" | "unknown";
   total_expected_inflow?: string;
   total_upcoming_obligations?: string;
+  net_cash_movement?: string;
+  projected_closing_balance?: string | null;
   projected_net_position?: string;
+  peak_shortfall_amount?: string | null;
+  first_shortfall_date?: string | null;
   liquidity_warnings?: Array<{ week: number; message: string }>;
+  movement_warnings?: Array<{ week: number; message: string }>;
   weekly_forecast?: Array<{
     week: number;
     label: string;
     expected_inflow: string;
     obligations: string;
     net_cash: string;
+    closing_balance?: string | null;
   }>;
 }
 
@@ -99,25 +107,26 @@ function getDaysOverdue(dueIso: string, asOfIso: string): number {
 
 export function OverviewPage() {
   const { user, organization, canWrite } = useAuth();
+  const orgId = organization?.id ?? "none";
 
   const overviewQuery = useQuery({
-    queryKey: ["overview"],
+    queryKey: ["overview", orgId],
     queryFn: () => apiRequest<ReceivablesOverview>("/api/v1/overview"),
   });
 
   const forecastQuery = useQuery({
-    queryKey: ["cashiq-forecast", "expected"],
+    queryKey: ["cashiq-forecast", orgId, "expected"],
     queryFn: () =>
       apiRequest<ForecastSnapshot>("/api/v1/cashiq/forecast?horizon_weeks=12&scenario=expected"),
   });
 
   const actionsQuery = useQuery({
-    queryKey: ["home-priorities"],
+    queryKey: ["home-priorities", orgId],
     queryFn: () => apiRequest<UnifiedActionsResp>("/api/v1/action-centre"),
   });
 
   const activityQuery = useQuery({
-    queryKey: ["recent-activity"],
+    queryKey: ["recent-activity", orgId],
     queryFn: () => apiRequest<AuditLogItem[]>("/api/v1/audit-logs?limit=6"),
   });
 
@@ -125,7 +134,12 @@ export function OverviewPage() {
   const forecast = forecastQuery.data;
   const weekly = Array.isArray(forecast?.weekly_forecast) ? forecast.weekly_forecast : [];
   const expectedThisWeek = weekly[0]?.expected_inflow ?? null;
-  const warnings = Array.isArray(forecast?.liquidity_warnings) ? forecast.liquidity_warnings : [];
+  const shortfallWarnings = Array.isArray(forecast?.liquidity_warnings)
+    ? forecast.liquidity_warnings
+    : [];
+  const movementWarnings = Array.isArray(forecast?.movement_warnings)
+    ? forecast.movement_warnings
+    : [];
   const priorities = Array.isArray(actionsQuery.data?.items)
     ? actionsQuery.data.items.slice(0, 5)
     : [];
@@ -198,12 +212,24 @@ export function OverviewPage() {
             />
             <KpiCard
               label="Expected this week"
-              value={expectedThisWeek !== null ? formatINR(expectedThisWeek) : "—"}
+              value={
+                forecastQuery.isLoading
+                  ? "Loading…"
+                  : forecastQuery.isError
+                    ? "Unavailable"
+                    : expectedThisWeek !== null
+                      ? formatINR(expectedThisWeek)
+                      : "—"
+              }
               tone="primary"
               meta={
-                expectedThisWeek !== null
-                  ? "Estimate · based on payment timing"
-                  : "Add invoices to see weekly estimate"
+                forecastQuery.isLoading
+                  ? "Calculating timing estimate"
+                  : forecastQuery.isError
+                    ? "Could not load estimate"
+                    : expectedThisWeek !== null
+                      ? "Estimate · based on payment timing"
+                      : "Add invoices to see weekly estimate"
               }
             />
             <KpiCard
@@ -222,8 +248,8 @@ export function OverviewPage() {
             />
           </section>
 
-          {/* Contextual Cash Shortfall Alert */}
-          {warnings.length > 0 && (
+          {/* Contextual Cash Shortfall Alert — ONLY for real negative balance shortfalls */}
+          {shortfallWarnings.length > 0 ? (
             <InsightPanel
               tone="danger"
               title="You may run short of cash"
@@ -237,8 +263,27 @@ export function OverviewPage() {
                 </Link>
               }
             >
-              {warnings[0]?.message} Review overdue invoices and upcoming expenses to plan ahead.
+              {shortfallWarnings[0]?.message} Review overdue invoices and upcoming expenses to plan
+              ahead.
             </InsightPanel>
+          ) : (
+            movementWarnings.length > 0 && (
+              <InsightPanel
+                tone="info"
+                title="Upcoming expenses exceed collections this week"
+                action={
+                  <Link
+                    to="/cashiq"
+                    className="inline-flex items-center gap-1 rounded-md border border-[#BFDBFE] bg-white px-3 py-1.5 text-xs font-medium text-[#1E40AF] hover:bg-[#EFF6FF]"
+                  >
+                    View cash flow
+                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                  </Link>
+                }
+              >
+                {movementWarnings[0]?.message}
+              </InsightPanel>
+            )
           )}
 
           {data.open_invoices_count === 0 ? (
@@ -269,12 +314,23 @@ export function OverviewPage() {
                       to="/collections"
                       className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:text-[#1E40AF]"
                     >
-                      View all ({totalPriorities})
+                      {actionsQuery.isLoading ? "Loading…" : `View all (${totalPriorities})`}
                       <ArrowRight className="h-3 w-3" aria-hidden="true" />
                     </Link>
                   }
                 />
-                {priorities.length === 0 ? (
+                {actionsQuery.isLoading ? (
+                  <div className="p-5">
+                    <SkeletonTable rows={4} cols={4} />
+                  </div>
+                ) : actionsQuery.isError ? (
+                  <div className="p-5">
+                    <ErrorBanner
+                      message="Could not load today's priorities."
+                      onRetry={() => actionsQuery.refetch()}
+                    />
+                  </div>
+                ) : priorities.length === 0 ? (
                   <div className="px-5 py-8 text-center text-xs text-[#64748B]">
                     You are all caught up. No urgent follow-ups right now.
                   </div>
@@ -478,7 +534,20 @@ export function OverviewPage() {
                   </Link>
                 }
               />
-              {recentLogs.length === 0 ? (
+              {activityQuery.isLoading ? (
+                <div className="space-y-2.5 p-5" aria-busy="true">
+                  {[1, 2, 3, 4].map((i) => (
+                    <div key={i} className="h-4 animate-pulse rounded bg-[#F1F5F9]" />
+                  ))}
+                </div>
+              ) : activityQuery.isError ? (
+                <div className="p-5">
+                  <ErrorBanner
+                    message="Could not load recent activity."
+                    onRetry={() => activityQuery.refetch()}
+                  />
+                </div>
+              ) : recentLogs.length === 0 ? (
                 <p className="px-5 py-6 text-xs text-[#64748B]">No activity recorded yet.</p>
               ) : (
                 <ul className="divide-y divide-[#E2E8F0] px-5 py-1 text-xs">

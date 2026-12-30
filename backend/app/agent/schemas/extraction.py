@@ -54,6 +54,9 @@ class PromiseExtraction(ExtractionModel):
     is_conditional: bool = False
     confidence: float = Field(ge=0.0, le=1.0, default=0.5)
     requires_human_review: bool = True
+    supporting_text: str | None = None
+    amount_source: str = "explicit_text"
+    calculated_balance_note: str | None = None
 
 
 class DisputeExtraction(ExtractionModel):

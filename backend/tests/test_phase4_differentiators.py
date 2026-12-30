@@ -325,8 +325,8 @@ async def test_phase4_rescue_twin_msme_action_centre_and_isolation() -> None:
             for it in msme_med.json()["items"]
         )
 
-        # 4. Unified Action Centre + Complete Task
-        ac_r = await client.get("/api/v1/action-centre", headers=hdr_a)
+        # 4. Unified Action Centre + Complete Task (explicit opening cash = 0.00)
+        ac_r = await client.get("/api/v1/action-centre?opening_cash_hint=0.00", headers=hdr_a)
         assert ac_r.status_code == 200
         ac = ac_r.json()
         types = {i["action_type"] for i in ac["items"]}

@@ -59,7 +59,7 @@ class TwinExtraObligation(BaseModel):
 
 class TwinSimulateRequest(BaseModel):
     scenario_name: str = Field(default="Custom Scenario", max_length=80)
-    opening_cash: Decimal = Field(default=Decimal("0.00"))
+    opening_cash: Decimal | None = None
     horizon_weeks: int = Field(default=12, ge=4, le=26)
     collection_capacity_pct: int = Field(default=100, ge=25, le=100)
     invoice_overrides: list[TwinInvoiceOverride] = Field(default_factory=list)
@@ -90,18 +90,23 @@ class TaskCompleteRequest(BaseModel):
 
 @router.get("/cashiq/rescue-plan")
 def get_rescue_plan_route(
-    opening_cash: Decimal = Query(default=Decimal("0.00")),
+    opening_cash: Decimal | None = Query(default=None),
     horizon_weeks: int = Query(default=8, ge=4, le=26),
     max_actions: int = Query(default=12, ge=1, le=30),
+    minimum_cash_buffer: Decimal = Query(default=Decimal("0.00"), ge=0),
     ctx: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    resolved_opening = (
+        opening_cash if opening_cash is not None else ctx.organization.available_cash
+    )
     return generate_cash_rescue_plan(
         db,
         organization_id=ctx.organization_id,
-        opening_cash=opening_cash,
+        opening_cash=resolved_opening,
         horizon_weeks=horizon_weeks,
         max_actions=max_actions,
+        minimum_cash_buffer=minimum_cash_buffer,
         timezone_name=ctx.organization.timezone,
     )
 
@@ -130,11 +135,16 @@ def simulate_twin_route(
     ctx: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    resolved_opening = (
+        payload.opening_cash
+        if payload.opening_cash is not None
+        else ctx.organization.available_cash
+    )
     return simulate_digital_twin(
         db,
         organization_id=ctx.organization_id,
         scenario_name=payload.scenario_name,
-        opening_cash=payload.opening_cash,
+        opening_cash=resolved_opening,
         horizon_weeks=payload.horizon_weeks,
         invoice_overrides=[o.model_dump(mode="json") for o in payload.invoice_overrides],
         extra_obligations=[o.model_dump(mode="json") for o in payload.extra_obligations],
@@ -203,17 +213,26 @@ def list_action_centre_route(
     category: str | None = Query(default=None),
     priority: str | None = Query(default=None),
     search: str | None = Query(default=None),
-    opening_cash_hint: str = Query(default="0.00"),
+    opening_cash_hint: str | None = Query(default=None),
     ctx: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    resolved_hint = (
+        opening_cash_hint
+        if opening_cash_hint is not None
+        else (
+            f"{ctx.organization.available_cash:.2f}"
+            if ctx.organization.available_cash is not None
+            else None
+        )
+    )
     return list_unified_actions(
         db,
         organization_id=ctx.organization_id,
         category=category,
         priority=priority,
         search=search,
-        opening_cash_hint=opening_cash_hint,
+        opening_cash_hint=resolved_hint,
         timezone_name=ctx.organization.timezone,
     )
 

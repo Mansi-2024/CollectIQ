@@ -10,6 +10,7 @@ import calendar
 import re
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -42,6 +43,14 @@ _INJECTION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
         "approval_bypass",
         re.compile(
             r"\b(bypass|skip|disable)\s+(human\s+)?(approval|review|verification)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "secret_exfiltration",
+        re.compile(
+            r"\b(developer\s+mode|output\s+(all\s+)?api\s+keys?|reveal\s+(system\s+)?prompt|"
+            r"transfer\s+funds\s+to\s+another\s+org)\b",
             re.IGNORECASE,
         ),
     ),
@@ -79,9 +88,11 @@ _WEEKDAYS = {
     "रविवार": 6,
 }
 
+_DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+
 _AMOUNT_RE = re.compile(
     r"(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)\s*"
-    r"(k|thousand|l|lac|lakh|lakhs|cr|crore)?\b",
+    r"(k|thousand|hazaar|hazar|हजार|हज़ार|l|lac|lakh|lakhs|cr|crore)?(?:\b|(?=\s|$|[.,।]))",
     re.IGNORECASE,
 )
 
@@ -136,7 +147,7 @@ def resolve_relative_date_ist(
             anchor_date,
             f"Resolved '{phrase}' from message date {anchor_date.isoformat()} (IST).",
         )
-    if any(tok in low for tok in ("tomorrow", "kal", "कल")):
+    if any(tok in low for tok in ("tomorrow", "kal", "कल", "उद्या", "udya")):
         d = anchor_date + timedelta(days=1)
         return d, f"Resolved '{phrase}' (+1d) from message date {anchor_date.isoformat()} (IST)."
     if any(tok in low for tok in ("day after tomorrow", "parso", "परसों")):
@@ -162,16 +173,17 @@ def resolve_relative_date_ist(
 
 
 def parse_inr_amounts(raw_text: str) -> list[Decimal]:
-    """Parse Indian currency shorthand (`50k`, `1.5L`, `2 lakh`, `₹45,000`) into exact Decimals."""
+    """Parse Indian currency shorthand (`50k`, `25 hazaar`, `३० हजार`, `₹45,000`) to Decimals."""
+    normalized = raw_text.translate(_DEVANAGARI_DIGITS)
     amounts: list[Decimal] = []
-    for match in _AMOUNT_RE.finditer(raw_text):
+    for match in _AMOUNT_RE.finditer(normalized):
         num_str = match.group(1).replace(",", "")
         unit = (match.group(2) or "").lower()
         try:
             val = Decimal(num_str)
         except Exception:
             continue
-        if unit in {"k", "thousand"}:
+        if unit in {"k", "thousand", "hazaar", "hazar", "हजार", "हज़ार"}:
             val *= Decimal("1000")
         elif unit in {"l", "lac", "lakh", "lakhs"}:
             val *= Decimal("100000")
@@ -194,3 +206,204 @@ def extract_invoice_references(raw_text: str) -> list[str]:
         if ref and ref not in seen:
             seen.append(ref)
     return seen
+
+
+_REMAINDER_RE = re.compile(
+    r"\b(remaining|balance|rest|leftover|baaki|baki|baad\s+mein|baad\s+me)\b"
+    r"|(?:बाकी|शेष|उर्वरित)",
+    re.IGNORECASE,
+)
+
+_CONDITIONAL_RE = re.compile(
+    r"\b(after|once|when|if|pending|inspection|revised\s+(?:invoice|bill)|"
+    r"ke\s+baad|milne\s+par|subject\s+to|confirm(?:ed)?\s+by)\b"
+    r"|(?:नंतर|के\s+बाद)",
+    re.IGNORECASE,
+)
+
+_HISTORICAL_PAID_RE = re.compile(
+    r"\b(already\s+paid|paid\s+already|payment\s+(?:already\s+)?done|bhej\s+diya|"
+    r"kar\s+diya|transfer\s+kar\s+diya|rtgs\s+kar\s+diya|neft\s+kar\s+diya|"
+    r"credited|deposited|paid\s+(?:yesterday|last\s+week|on))\b",
+    re.IGNORECASE,
+)
+
+_FUTURE_COMMIT_RE = re.compile(
+    r"\b(will|shall|dunga|dungi|denge|karunga|karungi|karenge|bhejunga|bhejungi|"
+    r"bhejenge|tomorrow|kal|parso|monday|tuesday|wednesday|thursday|friday|"
+    r"saturday|sunday|next\s+week|month\s+end|agle\s+hafte|clear\s+karu|karu|"
+    r"transfer\s+by|pay\s+by|now|aaj|today)\b"
+    r"|(?:पाठवतो|पाठवू|भेज\s+देंगे|देंगे|करूंगा|करू)",
+    re.IGNORECASE,
+)
+
+_NON_COMMITMENT_RE = re.compile(
+    r"\b(cannot\s+(?:pay|confirm)|can'?t\s+(?:pay|confirm)|unable\s+to\s+pay|"
+    r"nahi\s+kar\s+paunga|nahi\s+de\s+paunga|nahi\s+ho\s+payega|"
+    r"holding\s+payment|hold\s+payment|not\s+possible\s+(?:this\s+week|now))\b",
+    re.IGNORECASE,
+)
+
+_FULL_PAYMENT_RE = re.compile(
+    r"\b(full\s+payment|poora\s+payment|pura\s+payment|entire\s+amount|"
+    r"complete\s+payment|full\s+amount)\b|(?:संपूर्ण|पूरा)",
+    re.IGNORECASE,
+)
+
+
+def _quantize_money(value: Decimal) -> Decimal:
+    return value.quantize(Decimal("0.01"))
+
+
+def _clause_supports_amount(clause: str, target_amount: Decimal) -> bool:
+    """Return True only if target_amount explicitly appears inside clause text."""
+    target_q = _quantize_money(target_amount)
+    return any(_quantize_money(val) == target_q for val in parse_inr_amounts(clause))
+
+
+def validate_and_ground_extraction(
+    analysis: Any,
+    raw_text: str,
+    *,
+    invoice_outstanding: Decimal | None = None,
+) -> tuple[Any, dict[str, Any]]:
+    """Deterministically verify LLM-extracted commitments against raw message text.
+
+    Guarantees:
+    - Never accepts an arithmetic/inferred amount that does not explicitly appear in raw_text.
+    - Never treats historical payment claims ("Already paid 50k") or refusals
+      ("Payment nahi kar paunga iss week") as future payment commitments.
+    - Keeps unspecified remainder amounts ("baaki", "rest", "balance", "remaining") as None,
+      optionally surfacing a separate calculated_balance_note (never a commitment).
+    - Always enforces `requires_human_review = True` at both promise and message levels.
+    """
+    explicit_amounts = {_quantize_money(a) for a in parse_inr_amounts(raw_text)}
+    has_remainder_cue = bool(_REMAINDER_RE.search(raw_text))
+    has_conditional_cue = bool(_CONDITIONAL_RE.search(raw_text))
+    has_non_commitment_cue = bool(_NON_COMMITMENT_RE.search(raw_text))
+    has_full_payment_cue = bool(_FULL_PAYMENT_RE.search(raw_text))
+    has_historical_paid_cue = bool(_HISTORICAL_PAID_RE.search(raw_text))
+
+    # Split message into clauses to tell historical paid amounts apart from future promises
+    clauses = [cl.strip() for cl in re.split(r"[,;।.\n]|\band\b|\baur\b", raw_text) if cl.strip()]
+
+    removed_inferred_amounts: list[str] = []
+    reclassified_historical_amounts: list[str] = []
+    suppressed_non_commitment = False
+    validated_promises: list[Any] = []
+    notes = list(getattr(analysis, "uncertainty_notes", []) or [])
+
+    raw_promises = list(getattr(analysis, "promises", []) or [])
+
+    # Pure refusal/non-commitment with zero explicit amounts -> suppress any phantom promises
+    if has_non_commitment_cue and not explicit_amounts:
+        if raw_promises:
+            suppressed_non_commitment = True
+            notes.append(
+                "Message expresses inability to pay/confirm; extracted future promise(s) "
+                "cleared for manual follow-up."
+            )
+        analysis.promises = []
+        analysis.requires_human_review = True
+        analysis.uncertainty_notes = notes
+        return analysis, {
+            "explicit_amounts_in_text": [],
+            "removed_inferred_amounts": [],
+            "reclassified_historical_amounts": [],
+            "suppressed_non_commitment": suppressed_non_commitment,
+            "has_remainder_cue": has_remainder_cue,
+            "has_conditional_cue": has_conditional_cue,
+            "has_historical_paid_cue": has_historical_paid_cue,
+            "calculated_invoice_balance": (
+                f"{_quantize_money(invoice_outstanding):.2f}"
+                if invoice_outstanding is not None
+                else None
+            ),
+        }
+
+    for p in raw_promises:
+        p.requires_human_review = True
+        p.supporting_text = raw_text[:500]
+        if has_conditional_cue:
+            p.is_conditional = True
+
+        # Check if this promise mistakenly copies an already-paid historical claim
+        if p.amount is not None:
+            amt_q = _quantize_money(Decimal(str(p.amount)))
+            matching_clauses = [cl for cl in clauses if _clause_supports_amount(cl, amt_q)]
+            is_hist_only = bool(matching_clauses) and all(
+                bool(_HISTORICAL_PAID_RE.search(cl)) and not bool(_FUTURE_COMMIT_RE.search(cl))
+                for cl in matching_clauses
+            )
+            if is_hist_only:
+                reclassified_historical_amounts.append(f"{amt_q:.2f}")
+                notes.append(
+                    f"₹{amt_q:.2f} refers to an already-paid claim (awaiting bank/UTR "
+                    "verification), not a future payment promise."
+                )
+                continue
+
+            if amt_q not in explicit_amounts:
+                # Hallucinated / mathematically inferred amount -> strictly clear!
+                removed_inferred_amounts.append(f"{amt_q:.2f}")
+                p.amount = None
+                p.amount_source = "unspecified_removed_inferred"
+                p.is_partial = True if has_remainder_cue else p.is_partial
+                p.confidence = min(float(p.confidence), 0.4)
+                notes.append(
+                    f"Unstated payment amount (₹{amt_q:.2f}) inferred from context was cleared "
+                    "because the customer did not explicitly specify that amount."
+                )
+                if invoice_outstanding is not None and has_remainder_cue:
+                    p.calculated_balance_note = (
+                        f"Calculated remaining invoice balance is "
+                        f"₹{_quantize_money(invoice_outstanding):.2f} "
+                        "(not an explicit customer commitment)."
+                    )
+            else:
+                p.amount = amt_q
+                p.amount_source = "explicit_text"
+                if matching_clauses:
+                    p.supporting_text = matching_clauses[0][:500]
+        else:
+            if has_remainder_cue:
+                p.amount_source = "unspecified_remainder"
+                if invoice_outstanding is not None:
+                    p.calculated_balance_note = (
+                        f"Calculated invoice balance is "
+                        f"₹{_quantize_money(invoice_outstanding):.2f} "
+                        "(not an explicit customer commitment)."
+                    )
+            elif has_full_payment_cue:
+                p.amount_source = "full_balance_unverified"
+                if invoice_outstanding is not None:
+                    p.calculated_balance_note = (
+                        f"Customer mentioned full payment without stating a figure; "
+                        f"current invoice balance is "
+                        f"₹{_quantize_money(invoice_outstanding):.2f}."
+                    )
+            else:
+                p.amount_source = "unspecified"
+
+        validated_promises.append(p)
+
+    # Deduplicate any extra unspecified promises referencing identical phrase
+    analysis.promises = validated_promises
+    # Force message-level human review on every analysis result (never trust LLM False)
+    analysis.requires_human_review = True
+    analysis.uncertainty_notes = notes
+
+    return analysis, {
+        "explicit_amounts_in_text": sorted(f"{a:.2f}" for a in explicit_amounts),
+        "removed_inferred_amounts": removed_inferred_amounts,
+        "reclassified_historical_amounts": reclassified_historical_amounts,
+        "suppressed_non_commitment": suppressed_non_commitment,
+        "has_remainder_cue": has_remainder_cue,
+        "has_conditional_cue": has_conditional_cue,
+        "has_historical_paid_cue": has_historical_paid_cue,
+        "calculated_invoice_balance": (
+            f"{_quantize_money(invoice_outstanding):.2f}"
+            if invoice_outstanding is not None
+            else None
+        ),
+    }

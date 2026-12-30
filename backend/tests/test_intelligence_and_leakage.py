@@ -275,7 +275,7 @@ async def test_end_to_end_intelligence_data_hub_drift_and_cashiq(
 
         for scen in ("conservative", "expected", "optimistic"):
             fc_resp = await client.get(
-                f"/api/v1/cashiq/forecast?horizon_weeks=12&scenario={scen}",
+                f"/api/v1/cashiq/forecast?horizon_weeks=12&scenario={scen}&opening_cash=0.00",
                 headers=headers_a,
             )
             assert fc_resp.status_code == 200

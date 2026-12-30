@@ -11,7 +11,12 @@ from app.models.agent_recovery import Dispute
 from app.models.enums import InvoiceStatus
 from app.models.intelligence import CashflowObligation, ForecastRun, RiskPrediction
 from app.models.receivables import Customer, Invoice
+from app.models.tenancy import Organization
 from app.modules.customeriq.service import compute_and_upsert_profile
+from app.modules.finance.cashflow_math import (
+    WeeklyCashPeriodInput,
+    compute_cashflow_projection,
+)
 from app.modules.promises.service import (
     compute_promise_reliability,
     get_active_commitments_by_invoice,
@@ -19,6 +24,8 @@ from app.modules.promises.service import (
 from app.modules.receivables.money import ZERO, business_today, to_money
 from app.modules.receivables.service import TERMINAL_INACTIVE_STATUSES
 from app.services.audit import record_audit_log
+
+_USE_ORG_OPENING_CASH = object()
 
 SCENARIO_DELAY_SHIFT = {
     "optimistic": -5,
@@ -169,6 +176,8 @@ def compute_cashflow_forecast(
     organization_id: UUID,
     horizon_weeks: int = 12,
     scenario: str = "expected",
+    opening_cash: Any = _USE_ORG_OPENING_CASH,
+    minimum_cash_buffer: Decimal = ZERO,
     timezone_name: str = "Asia/Kolkata",
 ) -> dict[str, Any]:
     """Probability-weighted cash-flow forecast using Decimal arithmetic (zero double-counting)."""
@@ -176,6 +185,17 @@ def compute_cashflow_forecast(
     delay_shift = SCENARIO_DELAY_SHIFT[scenario_key]
     today = business_today(timezone_name)
     horizon_end = today + timedelta(days=horizon_weeks * 7)
+
+    resolved_opening: Decimal | None
+    if opening_cash is _USE_ORG_OPENING_CASH:
+        org_cash = db.execute(
+            select(Organization.available_cash).where(Organization.id == organization_id)
+        ).scalar_one_or_none()
+        resolved_opening = to_money(org_cash) if org_cash is not None else None
+    elif opening_cash is None:
+        resolved_opening = None
+    else:
+        resolved_opening = to_money(opening_cash)
 
     # Open collectible invoices only
     open_invoices = db.execute(
@@ -225,6 +245,8 @@ def compute_cashflow_forecast(
 
     weekly_inflows: list[Decimal] = [ZERO] * horizon_weeks
     weekly_outflows: list[Decimal] = [ZERO] * horizon_weeks
+    daily_inflows: dict[date, Decimal] = {}
+    daily_outflows: dict[date, Decimal] = {}
     beyond_horizon_inflow = ZERO
     total_outstanding = ZERO
 
@@ -311,6 +333,9 @@ def compute_cashflow_forecast(
                 week_idx = (target_date - today).days // 7
                 if 0 <= week_idx < horizon_weeks:
                     weekly_inflows[week_idx] += part
+                    daily_inflows[target_date] = to_money(
+                        daily_inflows.get(target_date, ZERO) + part
+                    )
                 else:
                     beyond_horizon_inflow += part
 
@@ -330,57 +355,37 @@ def compute_cashflow_forecast(
         .scalars()
         .all()
     )
-    total_obligations = ZERO
     for obl in obligations:
         amt = to_money(obl.amount)
-        if obl.due_date < today:
-            weekly_outflows[0] += amt
-            total_obligations += amt
-        else:
-            week_idx = min(horizon_weeks - 1, (obl.due_date - today).days // 7)
-            weekly_outflows[week_idx] += amt
-            total_obligations += amt
+        effective_day = today if obl.due_date < today else obl.due_date
+        week_idx = min(horizon_weeks - 1, (effective_day - today).days // 7)
+        # Clamp day strictly inside the allocated week end so daily & weekly sums match
+        max_day = today + timedelta(days=horizon_weeks * 7 - 1)
+        clamped_day = min(max_day, effective_day)
+        weekly_outflows[week_idx] += amt
+        daily_outflows[clamped_day] = to_money(daily_outflows.get(clamped_day, ZERO) + amt)
 
-    buckets: list[dict[str, Any]] = []
-    running_net = ZERO
-    liquidity_warnings: list[dict[str, Any]] = []
-    total_expected_inflow = ZERO
-
-    for w in range(horizon_weeks):
-        w_start = today + timedelta(days=w * 7)
-        w_end = w_start + timedelta(days=6)
-        inflow = to_money(weekly_inflows[w])
-        outflow = to_money(weekly_outflows[w])
-        net = inflow - outflow
-        running_net += net
-        total_expected_inflow += inflow
-
-        if net < ZERO or running_net < ZERO:
-            liquidity_warnings.append(
-                {
-                    "week": w + 1,
-                    "week_start": w_start.isoformat(),
-                    "net_week": f"{net:.2f}",
-                    "cumulative_position": f"{running_net:.2f}",
-                    "message": (
-                        f"Week {w + 1} ({w_start.isoformat()}): projected cash gap "
-                        f"(cumulative position ₹{running_net:.2f})."
-                    ),
-                }
-            )
-        buckets.append(
-            {
-                "week": w + 1,
-                "label": f"W{w + 1} ({w_start.strftime('%d %b')})",
-                "week_start": w_start.isoformat(),
-                "week_end": w_end.isoformat(),
-                "expected_inflow": f"{inflow:.2f}",
-                "obligations": f"{outflow:.2f}",
-                "net_cash": f"{net:.2f}",
-                "cumulative_net_cash": f"{running_net:.2f}",
-            }
+    weekly_inputs = [
+        WeeklyCashPeriodInput(
+            week=w + 1,
+            week_start=today + timedelta(days=w * 7),
+            week_end=today + timedelta(days=w * 7 + 6),
+            inflows=weekly_inflows[w],
+            outflows=weekly_outflows[w],
         )
+        for w in range(horizon_weeks)
+    ]
 
+    proj = compute_cashflow_projection(
+        as_of_date=today,
+        opening_cash=resolved_opening,
+        weekly_periods=weekly_inputs,
+        minimum_cash_buffer=minimum_cash_buffer,
+        daily_inflows=daily_inflows,
+        daily_outflows=daily_outflows,
+    )
+
+    total_expected_inflow = to_money(Decimal(proj["total_expected_inflow"]))
     conservation_check = (
         total_expected_inflow + to_money(beyond_horizon_inflow)
     ) == total_outstanding
@@ -391,13 +396,26 @@ def compute_cashflow_forecast(
         else 0.0
     )
 
+    # Preserve backwards-compatible projected_net_position aligned to closing balance when known
+    projected_net_position = (
+        proj["projected_closing_balance"]
+        if proj["projected_closing_balance"] is not None
+        else proj["net_cash_movement"]
+    )
+
     summary = {
         "forecast_version": "cashiq-v2",
+        "math_engine_version": "cashflow-math-v1",
         "as_of_date": today.isoformat(),
         "timezone": timezone_name,
         "scenario": scenario_key,
         "horizon_weeks": horizon_weeks,
         "currency": "INR",
+        "precision": proj["precision"],
+        "same_day_ordering": proj["same_day_ordering"],
+        "opening_cash": proj["opening_cash"],
+        "opening_cash_status": proj["opening_cash_status"],
+        "minimum_cash_buffer": proj["minimum_cash_buffer"],
         "disclaimer": (
             "Projected collections represent expected payment timing across scenarios "
             "(optimistic P10 / base expected / conservative P90). Eventual recovery probability "
@@ -407,6 +425,10 @@ def compute_cashflow_forecast(
             (
                 "Timing kernel spreads each invoice balance across "
                 "-7d (20%), 0d (55%), +7d (25%) summing to 100%."
+            ),
+            (
+                "Same-day ordering credits expected inflows before scheduled expenses "
+                "(inflows_before_outflows)."
             ),
             (
                 "Active confirmed promises shift only their Beta-reliability-weighted portion; "
@@ -425,17 +447,30 @@ def compute_cashflow_forecast(
             "distinct from late payment."
         ),
         "total_outstanding_receivables": f"{total_outstanding:.2f}",
-        "total_expected_inflow": f"{total_expected_inflow:.2f}",
+        "total_expected_inflow": proj["total_expected_inflow"],
         "beyond_horizon_inflow": f"{to_money(beyond_horizon_inflow):.2f}",
-        "total_upcoming_obligations": f"{total_obligations:.2f}",
-        "projected_net_position": f"{running_net:.2f}",
+        "total_upcoming_obligations": proj["total_upcoming_obligations"],
+        "net_cash_movement": proj["net_cash_movement"],
+        "projected_closing_balance": proj["projected_closing_balance"],
+        "closing_shortfall_amount": proj["closing_shortfall_amount"],
+        "minimum_projected_balance": proj["minimum_projected_balance"],
+        "minimum_balance_date": proj["minimum_balance_date"],
+        "peak_shortfall_amount": proj["peak_shortfall_amount"],
+        "first_shortfall_date": proj["first_shortfall_date"],
+        "intraweek_shortfall_detected": proj["intraweek_shortfall_detected"],
+        "projected_net_position": projected_net_position,
         "invoices_using_ml_model": used_model_count,
         "invoices_using_historical_baseline": len(open_invoices) - used_model_count,
         "invoices_promise_adjusted": promise_adjusted_count,
         "invoices_disputed_delayed": disputed_flagged_count,
         "no_double_counting_verified": conservation_check,
-        "weekly_forecast": buckets,
-        "liquidity_warnings": liquidity_warnings,
+        "reconciliation_verified": proj["reconciliation_verified"],
+        "weekly_forecast": proj["weekly_forecast"],
+        "shortfalls": proj["shortfalls"],
+        # Actual shortages ONLY (never negative weekly movement alone!)
+        "liquidity_warnings": proj["shortfall_warnings"],
+        "shortfall_warnings": proj["shortfall_warnings"],
+        "movement_warnings": proj["movement_warnings"],
     }
 
     db.add(
@@ -446,9 +481,13 @@ def compute_cashflow_forecast(
             scenario=scenario_key,
             used_model_version=f"{used_model_count}_ml_scored" if used_model_count else "baseline",
             summary_json={
+                "opening_cash": summary["opening_cash"],
                 "total_expected_inflow": summary["total_expected_inflow"],
                 "total_upcoming_obligations": summary["total_upcoming_obligations"],
+                "net_cash_movement": summary["net_cash_movement"],
+                "projected_closing_balance": summary["projected_closing_balance"],
                 "projected_net_position": summary["projected_net_position"],
+                "peak_shortfall_amount": summary["peak_shortfall_amount"],
             },
         )
     )

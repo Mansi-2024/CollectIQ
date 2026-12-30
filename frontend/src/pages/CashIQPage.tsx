@@ -50,6 +50,10 @@ interface ForecastResponse {
   as_of_date: string;
   scenario: string;
   horizon_weeks: number;
+  precision?: "daily" | "weekly";
+  same_day_ordering?: string;
+  opening_cash?: string | null;
+  opening_cash_status?: "provided" | "unknown";
   disclaimer: string;
   assumptions?: string[];
   in_horizon_probability?: number;
@@ -61,6 +65,14 @@ interface ForecastResponse {
   total_expected_inflow: string;
   beyond_horizon_inflow: string;
   total_upcoming_obligations: string;
+  net_cash_movement?: string;
+  projected_closing_balance?: string | null;
+  closing_shortfall_amount?: string | null;
+  minimum_projected_balance?: string | null;
+  minimum_balance_date?: string | null;
+  peak_shortfall_amount?: string | null;
+  first_shortfall_date?: string | null;
+  intraweek_shortfall_detected?: boolean;
   projected_net_position: string;
   invoices_using_ml_model: number;
   invoices_using_historical_baseline: number;
@@ -72,8 +84,13 @@ interface ForecastResponse {
     obligations: string;
     net_cash: string;
     cumulative_net_cash: string;
+    closing_balance?: string | null;
+    shortfall_amount?: string | null;
+    negative_movement?: boolean;
+    is_shortfall?: boolean;
   }>;
   liquidity_warnings: Array<{ week: number; message: string }>;
+  movement_warnings?: Array<{ week: number; message: string }>;
 }
 
 interface ObligationItem {
@@ -113,10 +130,17 @@ interface RescuePlanResponse {
   planner_version: string;
   as_of_date: string;
   horizon_weeks: number;
-  opening_cash: string;
-  minimum_projected_balance: string;
+  precision?: "daily" | "weekly";
+  same_day_ordering?: string;
+  opening_cash: string | null;
+  opening_cash_status?: "provided" | "unknown";
+  minimum_projected_balance: string | null;
   minimum_balance_date: string;
-  peak_shortfall_amount: string;
+  first_shortfall_date?: string | null;
+  peak_shortfall_amount: string | null;
+  closing_shortfall_amount?: string | null;
+  net_cash_movement?: string;
+  projected_closing_balance?: string | null;
   shortfalls: Array<{
     week: number;
     label: string;
@@ -124,12 +148,13 @@ interface RescuePlanResponse {
     projected_balance: string;
     shortfall_amount: string;
     obligations_due: string;
+    intraweek_only?: boolean;
   }>;
   base_expected_inflow: string;
   total_upcoming_obligations: string;
   targeted_action_exposure: string;
   assumed_incremental_receipts: string;
-  remaining_projected_shortfall: string;
+  remaining_projected_shortfall: string | null;
   double_counting_note: string;
   recommended_actions: RescueAction[];
   excluded_actions: Array<{
@@ -194,6 +219,7 @@ type ObligationFormValues = z.infer<typeof obligationSchema>;
 
 export function CashIQPage() {
   const { canWrite, organization } = useAuth();
+  const orgId = organization?.id ?? "none";
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<"forecast" | "rescue" | "twin">("forecast");
   const [scenario, setScenario] = useState<"conservative" | "expected" | "optimistic">("expected");
@@ -205,19 +231,17 @@ export function CashIQPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
 
   // Cash Rescue Planner state (seeded honestly from org.available_cash when recorded)
-  const [openingCash, setOpeningCash] = useState(() => organization?.available_cash ?? "0.00");
+  const [openingCash, setOpeningCash] = useState(() => organization?.available_cash ?? "");
   const [selectedKeys, setSelectedKeys] = useState<Record<string, boolean>>({});
   const [editedTargets, setEditedTargets] = useState<Record<string, string>>({});
 
   // What-If Digital Twin state
   const [twinName, setTwinName] = useState("Major Buyer Delay +21d");
-  const [twinOpening, setTwinOpening] = useState(() => organization?.available_cash ?? "50000.00");
+  const [twinOpening, setTwinOpening] = useState(() => organization?.available_cash ?? "");
 
   useEffect(() => {
-    if (organization?.available_cash) {
-      setOpeningCash(organization.available_cash);
-      setTwinOpening(organization.available_cash);
-    }
+    setOpeningCash(organization?.available_cash ?? "");
+    setTwinOpening(organization?.available_cash ?? "");
   }, [organization?.id, organization?.available_cash]);
   const [twinCapacity, setTwinCapacity] = useState(85);
   const [twinInvoiceId, setTwinInvoiceId] = useState("");
@@ -230,7 +254,7 @@ export function CashIQPage() {
   const [twinErr, setTwinErr] = useState<string | null>(null);
 
   const forecastQuery = useQuery({
-    queryKey: ["cashiq-forecast", scenario, horizonWeeks],
+    queryKey: ["cashiq-forecast", orgId, scenario, horizonWeeks],
     queryFn: () =>
       apiRequest<ForecastResponse>(
         `/api/v1/cashiq/forecast?horizon_weeks=${horizonWeeks}&scenario=${scenario}`,
@@ -238,16 +262,19 @@ export function CashIQPage() {
   });
 
   const obligationsQuery = useQuery({
-    queryKey: ["cashiq-obligations"],
+    queryKey: ["cashiq-obligations", orgId],
     queryFn: () => apiRequest<ObligationItem[]>("/api/v1/cashiq/obligations"),
   });
 
   const rescueQuery = useQuery({
-    queryKey: ["cashiq-rescue", openingCash, horizonWeeks],
-    queryFn: () =>
-      apiRequest<RescuePlanResponse>(
-        `/api/v1/cashiq/rescue-plan?opening_cash=${encodeURIComponent(openingCash || "0.00")}&horizon_weeks=${horizonWeeks}`,
-      ),
+    queryKey: ["cashiq-rescue", orgId, openingCash, horizonWeeks],
+    queryFn: () => {
+      const openingParam =
+        openingCash.trim() !== "" ? `&opening_cash=${encodeURIComponent(openingCash)}` : "";
+      return apiRequest<RescuePlanResponse>(
+        `/api/v1/cashiq/rescue-plan?horizon_weeks=${horizonWeeks}${openingParam}`,
+      );
+    },
     enabled: activeTab === "rescue",
   });
 
@@ -354,7 +381,7 @@ export function CashIQPage() {
         method: "POST",
         body: JSON.stringify({
           scenario_name: twinName.trim() || "Custom Scenario",
-          opening_cash: twinOpening || "0.00",
+          opening_cash: twinOpening.trim() !== "" ? twinOpening : null,
           horizon_weeks: horizonWeeks,
           collection_capacity_pct: twinCapacity,
           invoice_overrides: overrides,
@@ -502,7 +529,20 @@ export function CashIQPage() {
 
                 <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   <KpiCard
-                    label={`Expected Inflows (${horizonWeeks}w)`}
+                    label="Available cash today"
+                    value={
+                      data.opening_cash_status === "provided" && data.opening_cash !== null
+                        ? formatINR(data.opening_cash)
+                        : "Not set"
+                    }
+                    meta={
+                      data.opening_cash_status === "provided"
+                        ? `Resolution: ${data.precision ?? "weekly"}`
+                        : "Enter opening cash in shortfall planner"
+                    }
+                  />
+                  <KpiCard
+                    label={`Expected collections (${horizonWeeks}w)`}
                     value={formatINR(data.total_expected_inflow)}
                     tone="primary"
                     meta={
@@ -520,28 +560,36 @@ export function CashIQPage() {
                     }
                   />
                   <KpiCard
-                    label="Upcoming Obligations"
+                    label="Upcoming expenses"
                     value={formatINR(data.total_upcoming_obligations)}
-                    meta={`${obligations.length} recorded items`}
+                    meta={`${obligations.length} recorded items · Net movement ${formatINR(data.net_cash_movement ?? "0")}`}
                   />
                   <KpiCard
-                    label="Projected Net Position"
-                    value={formatINR(data.projected_net_position)}
-                    tone={Number(data.projected_net_position) < 0 ? "danger" : "success"}
-                    meta={`${scenario === "expected" ? "Base" : scenario} scenario`}
-                  />
-                  <KpiCard
-                    label={`Beyond ${horizonWeeks}-Week Horizon`}
-                    value={formatINR(data.beyond_horizon_inflow)}
-                    meta={`Of ${formatINR(data.total_outstanding_receivables)} total AR`}
+                    label="Expected closing balance"
+                    value={
+                      data.opening_cash_status === "provided" &&
+                      data.projected_closing_balance !== null &&
+                      data.projected_closing_balance !== undefined
+                        ? formatINR(data.projected_closing_balance)
+                        : "Not set"
+                    }
+                    tone={
+                      data.projected_closing_balance !== null &&
+                      data.projected_closing_balance !== undefined &&
+                      Number(data.projected_closing_balance) < 0
+                        ? "danger"
+                        : "success"
+                    }
+                    meta={
+                      data.peak_shortfall_amount && Number(data.peak_shortfall_amount) > 0
+                        ? `Max shortage: ${formatINR(data.peak_shortfall_amount)}${data.first_shortfall_date ? ` (${formatShortDate(data.first_shortfall_date)})` : ""}`
+                        : `Beyond ${horizonWeeks}w: ${formatINR(data.beyond_horizon_inflow)}`
+                    }
                   />
                 </section>
 
                 {data.liquidity_warnings.length > 0 && (
-                  <InsightPanel
-                    tone="danger"
-                    title="You may run short of cash"
-                  >
+                  <InsightPanel tone="danger" title="You may run short of cash">
                     <ul className="list-disc space-y-0.5 pl-4">
                       {data.liquidity_warnings.slice(0, 4).map((w) => (
                         <li key={w.week}>{w.message}</li>
@@ -556,6 +604,20 @@ export function CashIQPage() {
                     </button>
                   </InsightPanel>
                 )}
+
+                {data.liquidity_warnings.length === 0 &&
+                  (data.movement_warnings ?? []).length > 0 && (
+                    <InsightPanel
+                      tone="info"
+                      title="Weeks where expenses exceed collections (balance stays positive)"
+                    >
+                      <ul className="list-disc space-y-0.5 pl-4">
+                        {(data.movement_warnings ?? []).slice(0, 3).map((w) => (
+                          <li key={w.week}>{w.message}</li>
+                        ))}
+                      </ul>
+                    </InsightPanel>
+                  )}
 
                 <Card>
                   <SectionHeader
@@ -796,13 +858,26 @@ export function CashIQPage() {
               <>
                 <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   <KpiCard
-                    label="Peak Projected Shortfall"
-                    value={formatINR(rescue.peak_shortfall_amount)}
-                    tone={Number(rescue.peak_shortfall_amount) > 0 ? "danger" : "success"}
+                    label="Maximum cash shortage"
+                    value={
+                      rescue.opening_cash_status === "unknown" ||
+                      rescue.peak_shortfall_amount === null
+                        ? "Not set"
+                        : formatINR(rescue.peak_shortfall_amount)
+                    }
+                    tone={
+                      rescue.peak_shortfall_amount && Number(rescue.peak_shortfall_amount) > 0
+                        ? "danger"
+                        : rescue.opening_cash_status === "unknown"
+                          ? "warning"
+                          : "success"
+                    }
                     meta={
-                      rescue.shortfalls.length > 0
-                        ? `Earliest deadline: ${formatShortDate(rescue.shortfalls[0].deadline_date)}`
-                        : "No shortfall in window"
+                      rescue.opening_cash_status === "unknown"
+                        ? "Enter available cash above"
+                        : rescue.shortfalls.length > 0
+                          ? `First shortage: ${formatShortDate(rescue.first_shortfall_date ?? rescue.shortfalls[0].deadline_date)}`
+                          : "No shortage in window"
                     }
                   />
                   <KpiCard
@@ -812,15 +887,29 @@ export function CashIQPage() {
                     meta={`${rescue.recommended_actions.length} prioritized opportunities`}
                   />
                   <KpiCard
-                    label="Assumed Incremental Lift"
-                    value={formatINR(rescue.assumed_incremental_receipts)}
-                    meta="Conservative (0.00 until paid)"
+                    label="Expected closing balance"
+                    value={
+                      rescue.projected_closing_balance !== null &&
+                      rescue.projected_closing_balance !== undefined
+                        ? formatINR(rescue.projected_closing_balance)
+                        : "Not set"
+                    }
+                    meta={`Inflows ${formatINR(rescue.base_expected_inflow)} − Expenses ${formatINR(rescue.total_upcoming_obligations)}`}
                   />
                   <KpiCard
                     label="Remaining Projected Gap"
-                    value={formatINR(rescue.remaining_projected_shortfall)}
-                    tone={Number(rescue.remaining_projected_shortfall) > 0 ? "warning" : "success"}
-                    meta={`Min bal date: ${formatShortDate(rescue.minimum_balance_date)}`}
+                    value={
+                      rescue.remaining_projected_shortfall !== null
+                        ? formatINR(rescue.remaining_projected_shortfall)
+                        : "Not set"
+                    }
+                    tone={
+                      rescue.remaining_projected_shortfall &&
+                      Number(rescue.remaining_projected_shortfall) > 0
+                        ? "warning"
+                        : "success"
+                    }
+                    meta={`Min bal date: ${formatShortDate(rescue.minimum_balance_date)} · Assumed lift ${formatINR(rescue.assumed_incremental_receipts)}`}
                   />
                 </section>
 

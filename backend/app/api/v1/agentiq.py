@@ -2,7 +2,8 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -14,7 +15,7 @@ from app.agent.orchestrator import (
 )
 from app.agent.providers.base import LLMNotConfiguredError, get_ai_status, get_llm_provider
 from app.agent.whatsapp_export import parse_whatsapp_export
-from app.api.deps import AuthContext, get_auth_context, require_roles
+from app.api.deps import AuthContext, bearer_scheme, get_auth_context, require_roles
 from app.core.exceptions import NotFoundError
 from app.database.session import get_db
 from app.models.agent_recovery import AgentRun, Conversation, ConversationMessage
@@ -45,11 +46,46 @@ class AskAgentRequest(BaseModel):
 
 
 @router.get("/status")
-def ai_status_route() -> dict[str, Any]:
-    registry = build_default_tool_registry()
+def ai_status_route(
+    request: Request,
+    verify: bool = Query(default=False),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    from app.core.exceptions import CollectIQError
+
+    if verify:
+        ctx = get_auth_context(request=request, credentials=credentials, db=db)
+        if ctx.role not in {MembershipRole.OWNER.value, MembershipRole.ADMIN.value}:
+            raise CollectIQError(
+                "Only workspace owners or admins can run live AI provider checks.",
+                code="FORBIDDEN",
+                status_code=403,
+            )
+        registry = build_default_tool_registry()
+        return {
+            **get_ai_status(verify=True),
+            "registered_tools": registry.list_tools(),
+        }
+
+    # Authenticated non-verify calls receive workspace status without secrets.
+    if credentials is not None and credentials.scheme.lower() == "bearer":
+        try:
+            get_auth_context(request=request, credentials=credentials, db=db)
+            registry = build_default_tool_registry()
+            return {
+                **get_ai_status(verify=False),
+                "registered_tools": registry.list_tools(),
+            }
+        except Exception:
+            pass
+
+    # Anonymous calls receive minimal, non-sensitive availability only.
+    st = get_ai_status(verify=False)
+    is_cfg = bool(st.get("configured"))
     return {
-        **get_ai_status(),
-        "registered_tools": registry.list_tools(),
+        "configured": is_cfg,
+        "status": "available" if is_cfg else "not_configured",
     }
 
 

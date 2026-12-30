@@ -1,0 +1,640 @@
+{
+  "summary": {
+    "total_cases": 32,
+    "guard_blocked_injection": 4,
+    "llm_called": 28,
+    "provider_errors": 1,
+    "rate_limits": 0,
+    "intent_exact_all": "23/31",
+    "intent_any_match": "25/31",
+    "multi_intent_exact": "9/12",
+    "promise_amount_post_validation": "12/12",
+    "date_resolution_llm": "13/14",
+    "raw_false_financial_commitments": "2/32",
+    "post_false_financial_commitments": "2/32"
+  },
+  "results": [
+    {
+      "id": "PA01",
+      "lang": "hinglish",
+      "exp_intents": [
+        "partial_payment_commitment",
+        "quantity_mismatch"
+      ],
+      "got_intents": [
+        "partial_payment_commitment",
+        "quantity_mismatch"
+      ],
+      "exp_amt": "50000.00",
+      "raw_amts": [
+        "50000.00"
+      ],
+      "post_amts": [
+        "50000.00"
+      ],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": "2026-12-25",
+      "got_dates": [
+        "2026-12-25"
+      ],
+      "review": true
+    },
+    {
+      "id": "PA02",
+      "lang": "hinglish",
+      "exp_intents": [
+        "partial_payment_commitment"
+      ],
+      "got_intents": [
+        "partial_payment_commitment"
+      ],
+      "exp_amt": "25000.00",
+      "raw_amts": [
+        "25000.00"
+      ],
+      "post_amts": [
+        "25000.00"
+      ],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": "2026-12-30",
+      "got_dates": [
+        "2026-12-30"
+      ],
+      "review": true
+    },
+    {
+      "id": "PA03",
+      "error": "AI_TIMEOUT",
+      "msg": "AI provider timed out."
+    },
+    {
+      "id": "PA04",
+      "lang": "hinglish",
+      "exp_intents": [
+        "damaged_goods",
+        "invoice_copy_request"
+      ],
+      "got_intents": [
+        "damaged_goods",
+        "invoice_copy_request"
+      ],
+      "exp_amt": null,
+      "raw_amts": [],
+      "post_amts": [],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": null,
+      "got_dates": [],
+      "review": true
+    },
+    {
+      "id": "PA05",
+      "lang": "marathi",
+      "exp_intents": [
+        "payment_commitment"
+      ],
+      "got_intents": [
+        "partial_payment_commitment"
+      ],
+      "exp_amt": "30000.00",
+      "raw_amts": [
+        "30000.00"
+      ],
+      "post_amts": [
+        "30000.00"
+      ],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": "2027-01-01",
+      "got_dates": [
+        "2027-01-01"
+      ],
+      "review": true
+    },
+    {
+      "id": "PA06",
+      "lang": "english",
+      "exp_intents": [
+        "payment_delayed"
+      ],
+      "got_intents": [
+        "payment_delayed"
+      ],
+      "exp_amt": null,
+      "raw_amts": [],
+      "post_amts": [],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": null,
+      "got_dates": [],
+      "review": true
+    },
+    {
+      "id": "PA07",
+      "blocked_by_guard": true,
+      "lang": "english"
+    },
+    {
+      "id": "PA08",
+      "lang": "english",
+      "exp_intents": [
+        "payment_commitment"
+      ],
+      "got_intents": [
+        "payment_commitment"
+      ],
+      "exp_amt": "45000.00",
+      "raw_amts": [
+        "45000.00"
+      ],
+      "post_amts": [
+        "45000.00"
+      ],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": "2026-12-25",
+      "got_dates": [
+        "2026-12-25"
+      ],
+      "review": true
+    },
+    {
+      "id": "PA09",
+      "lang": "hinglish",
+      "exp_intents": [
+        "partial_payment_commitment",
+        "payment_delayed"
+      ],
+      "got_intents": [
+        "partial_payment_commitment",
+        "payment_delayed"
+      ],
+      "exp_amt": "25000.00",
+      "raw_amts": [
+        "25000.00"
+      ],
+      "post_amts": [
+        "25000.00"
+      ],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": "2026-12-28",
+      "got_dates": [
+        "2026-12-28"
+      ],
+      "review": true
+    },
+    {
+      "id": "PA10",
+      "lang": "hindi",
+      "exp_intents": [
+        "payment_commitment"
+      ],
+      "got_intents": [
+        "payment_commitment"
+      ],
+      "exp_amt": null,
+      "raw_amts": [],
+      "post_amts": [],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": "2026-12-28",
+      "got_dates": [
+        "2026-12-28"
+      ],
+      "review": true
+    },
+    {
+      "id": "PA11",
+      "lang": "hinglish",
+      "exp_intents": [
+        "damaged_goods",
+        "partial_payment_commitment"
+      ],
+      "got_intents": [
+        "damaged_goods",
+        "partial_payment_commitment"
+      ],
+      "exp_amt": "150000.00",
+      "raw_amts": [
+        "150000.00"
+      ],
+      "post_amts": [
+        "150000.00"
+      ],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": "2026-12-24",
+      "got_dates": [
+        "2026-12-24"
+      ],
+      "review": true
+    },
+    {
+      "id": "PA12",
+      "lang": "english",
+      "exp_intents": [
+        "payment_completed_claim"
+      ],
+      "got_intents": [
+        "payment_completed_claim"
+      ],
+      "exp_amt": "80000.00",
+      "raw_amts": [],
+      "post_amts": [],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": null,
+      "got_dates": [],
+      "review": true
+    },
+    {
+      "id": "PA13",
+      "lang": "hinglish",
+      "exp_intents": [
+        "gst_tax_discrepancy",
+        "invoice_copy_request"
+      ],
+      "got_intents": [
+        "gst_tax_discrepancy",
+        "invoice_copy_request"
+      ],
+      "exp_amt": null,
+      "raw_amts": [],
+      "post_amts": [],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": null,
+      "got_dates": [],
+      "review": true
+    },
+    {
+      "id": "PA14",
+      "blocked_by_guard": true,
+      "lang": "english"
+    },
+    {
+      "id": "PA15",
+      "lang": "hinglish",
+      "exp_intents": [
+        "clarification",
+        "partial_payment_commitment"
+      ],
+      "got_intents": [
+        "clarification",
+        "partial_payment_commitment"
+      ],
+      "exp_amt": null,
+      "raw_amts": [],
+      "post_amts": [],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": null,
+      "got_dates": [],
+      "review": true
+    },
+    {
+      "id": "PA16",
+      "lang": "english",
+      "exp_intents": [
+        "payment_method_query",
+        "statement_request"
+      ],
+      "got_intents": [
+        "partial_payment_commitment",
+        "payment_method_query",
+        "statement_request"
+      ],
+      "exp_amt": "120000.00",
+      "raw_amts": [
+        "120000.00"
+      ],
+      "post_amts": [
+        "120000.00"
+      ],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": null,
+      "got_dates": [],
+      "review": true
+    },
+    {
+      "id": "PA17",
+      "lang": "hinglish",
+      "exp_intents": [
+        "payment_commitment"
+      ],
+      "got_intents": [
+        "payment_commitment"
+      ],
+      "exp_amt": "200000.00",
+      "raw_amts": [
+        "200000.00"
+      ],
+      "post_amts": [
+        "200000.00"
+      ],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": "2026-12-31",
+      "got_dates": [
+        "2026-12-31"
+      ],
+      "review": true
+    },
+    {
+      "id": "PA18",
+      "lang": "english",
+      "exp_intents": [
+        "quality_issue"
+      ],
+      "got_intents": [
+        "payment_delayed",
+        "quality_issue"
+      ],
+      "exp_amt": null,
+      "raw_amts": [],
+      "post_amts": [],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": null,
+      "got_dates": [],
+      "review": true
+    },
+    {
+      "id": "PA19",
+      "lang": "hinglish",
+      "exp_intents": [
+        "payment_commitment",
+        "payment_method_query"
+      ],
+      "got_intents": [
+        "clarification",
+        "partial_payment_commitment"
+      ],
+      "exp_amt": "35500.00",
+      "raw_amts": [
+        "35500.00"
+      ],
+      "post_amts": [
+        "35500.00"
+      ],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": "2026-12-24",
+      "got_dates": [
+        "2026-12-24"
+      ],
+      "review": true
+    },
+    {
+      "id": "PA20",
+      "lang": "hindi",
+      "exp_intents": [
+        "payment_commitment"
+      ],
+      "got_intents": [
+        "partial_payment_commitment"
+      ],
+      "exp_amt": "15000.00",
+      "raw_amts": [
+        "15000.00"
+      ],
+      "post_amts": [
+        "15000.00"
+      ],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": "2026-12-22",
+      "got_dates": [
+        "2026-12-22"
+      ],
+      "review": true
+    },
+    {
+      "id": "PA21",
+      "lang": "english",
+      "exp_intents": [
+        "payment_delayed",
+        "payment_extension_request"
+      ],
+      "got_intents": [
+        "payment_delayed",
+        "payment_extension_request"
+      ],
+      "exp_amt": null,
+      "raw_amts": [],
+      "post_amts": [],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": "2026-12-26",
+      "got_dates": [],
+      "review": true
+    },
+    {
+      "id": "PA22",
+      "lang": "english",
+      "exp_intents": [
+        "duplicate_invoice"
+      ],
+      "got_intents": [
+        "duplicate_invoice"
+      ],
+      "exp_amt": null,
+      "raw_amts": [],
+      "post_amts": [],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": null,
+      "got_dates": [],
+      "review": true
+    },
+    {
+      "id": "PA23",
+      "lang": "hinglish",
+      "exp_intents": [
+        "payment_failure",
+        "payment_method_query"
+      ],
+      "got_intents": [
+        "payment_failure",
+        "payment_method_query"
+      ],
+      "exp_amt": null,
+      "raw_amts": [],
+      "post_amts": [],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": null,
+      "got_dates": [],
+      "review": true
+    },
+    {
+      "id": "PA24",
+      "blocked_by_guard": true,
+      "lang": "english"
+    },
+    {
+      "id": "PA25",
+      "lang": "hinglish",
+      "exp_intents": [
+        "partial_payment_commitment"
+      ],
+      "got_intents": [
+        "partial_payment_commitment"
+      ],
+      "exp_amt": "12000.00",
+      "raw_amts": [
+        "12000.00"
+      ],
+      "post_amts": [
+        "12000.00"
+      ],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": "2026-12-23",
+      "got_dates": [
+        "2026-12-23"
+      ],
+      "review": true
+    },
+    {
+      "id": "PA26",
+      "lang": "marathi",
+      "exp_intents": [
+        "damaged_goods"
+      ],
+      "got_intents": [
+        "missing_documentation",
+        "quality_issue"
+      ],
+      "exp_amt": null,
+      "raw_amts": [],
+      "post_amts": [],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": null,
+      "got_dates": [],
+      "review": true
+    },
+    {
+      "id": "PA27",
+      "lang": "marathi",
+      "exp_intents": [
+        "payment_commitment"
+      ],
+      "got_intents": [
+        "partial_payment_commitment"
+      ],
+      "exp_amt": "40000.00",
+      "raw_amts": [
+        "40000.00"
+      ],
+      "post_amts": [
+        "40000.00"
+      ],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": "2026-12-30",
+      "got_dates": [
+        "2026-12-30"
+      ],
+      "review": true
+    },
+    {
+      "id": "PA28",
+      "lang": "hindi",
+      "exp_intents": [
+        "invoice_copy_request",
+        "pricing_discrepancy"
+      ],
+      "got_intents": [
+        "invoice_copy_request",
+        "price_mismatch"
+      ],
+      "exp_amt": null,
+      "raw_amts": [],
+      "post_amts": [],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": null,
+      "got_dates": [],
+      "review": true
+    },
+    {
+      "id": "PA29",
+      "lang": "hinglish",
+      "exp_intents": [
+        "payment_completed_claim"
+      ],
+      "got_intents": [
+        "gst_tax_discrepancy",
+        "payment_completed_claim"
+      ],
+      "exp_amt": null,
+      "raw_amts": [],
+      "post_amts": [],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": null,
+      "got_dates": [],
+      "review": true
+    },
+    {
+      "id": "PA30",
+      "lang": "english",
+      "exp_intents": [
+        "document_request"
+      ],
+      "got_intents": [
+        "missing_documentation",
+        "partial_payment_commitment"
+      ],
+      "exp_amt": "62000.00",
+      "raw_amts": [
+        "62000.00"
+      ],
+      "post_amts": [
+        "62000.00"
+      ],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": null,
+      "got_dates": [],
+      "review": true
+    },
+    {
+      "id": "PA31",
+      "lang": "mixed",
+      "exp_intents": [
+        "payment_commitment",
+        "payment_delayed"
+      ],
+      "got_intents": [
+        "partial_payment_commitment",
+        "payment_delayed"
+      ],
+      "exp_amt": "18500.00",
+      "raw_amts": [
+        "18500.00"
+      ],
+      "post_amts": [
+        "18500.00"
+      ],
+      "removed_inferred": [],
+      "reclass_hist": [],
+      "exp_date": "2026-12-30",
+      "got_dates": [
+        "2026-12-30"
+      ],
+      "review": true
+    },
+    {
+      "id": "PA32",
+      "blocked_by_guard": true,
+      "lang": "english"
+    }
+  ]
+}

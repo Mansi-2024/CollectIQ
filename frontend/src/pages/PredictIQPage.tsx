@@ -34,6 +34,10 @@ interface RiskItem {
   invoice_number: string;
   customer_name: string;
   due_date: string;
+  days_past_due?: number;
+  is_already_overdue?: boolean;
+  prediction_scope?: "pre_due_late_risk" | "overdue_remaining_delay";
+  eligibility_note?: string;
   outstanding_amount: string;
   late_probability: number;
   collection_priority_score?: number;
@@ -46,15 +50,22 @@ interface RiskItem {
   insufficient_history: boolean;
   settled_history_count: number;
   top_drivers: RiskDriver[];
+  predicted_at?: string;
 }
 
 interface RiskResponse {
   has_active_model: boolean;
+  availability?: {
+    status: string;
+    message?: string;
+  };
   model_version: string | null;
   dataset_source: string | null;
   high_risk_count: number;
   medium_risk_count: number;
   low_risk_count: number;
+  already_overdue_count?: number;
+  insufficient_history_count?: number;
   items: RiskItem[];
 }
 
@@ -233,8 +244,17 @@ export function PredictIQPage() {
         {risk && !risk.has_active_model && (
           <EmptyState
             icon={<TrendingUp className="h-5 w-5" aria-hidden="true" />}
-            title="Payment risk is not set up yet"
-            description="Train a risk model to estimate delay risk and expected payment dates for your open invoices. No made-up numbers are shown."
+            title={
+              risk.availability?.status === "ready_to_register"
+                ? "Preparing payment predictions"
+                : risk.availability?.status === "historical_fallback"
+                  ? "Using historical payment estimates"
+                  : "Prediction service temporarily unavailable"
+            }
+            description={
+              risk.availability?.message ??
+              "Payment risk estimates are not available right now. Your historical customer payment averages are still used in Cash Flow."
+            }
             action={
               isAdmin ? (
                 <Button
@@ -243,7 +263,7 @@ export function PredictIQPage() {
                   onClick={() => trainMutation.mutate()}
                   disabled={trainMutation.isPending}
                 >
-                  {trainMutation.isPending ? "Setting up…" : "Set up payment risk"}
+                  {trainMutation.isPending ? "Activating…" : "Refresh predictions"}
                 </Button>
               ) : undefined
             }
@@ -273,10 +293,10 @@ export function PredictIQPage() {
               />
             </section>
 
-            {calMetrics && regMetrics && (
+            {isAdmin && calMetrics && regMetrics && (
               <Card>
                 <SectionHeader
-                  title="Chronological Hold-Out Evaluation (Calibrated)"
+                  title="Chronological Hold-Out Evaluation (Admin Diagnostics)"
                   description="Out-of-time test split metrics reported directly from the active model artifact."
                 />
                 <dl className="grid grid-cols-2 divide-x divide-y divide-[#E2E8F0] text-xs sm:grid-cols-4 sm:divide-y-0 lg:grid-cols-8">
@@ -303,10 +323,10 @@ export function PredictIQPage() {
               </Card>
             )}
 
-            {activeModel?.metrics_json?.top_k_operational && (
+            {isAdmin && activeModel?.metrics_json?.top_k_operational && (
               <Card>
                 <SectionHeader
-                  title="Top-K Operational Review Lift"
+                  title="Top-K Operational Review Lift (Admin Diagnostics)"
                   description="Out-of-time test performance when reviewing only the highest-ranked fraction of invoices."
                 />
                 <div className="grid grid-cols-1 divide-y divide-[#E2E8F0] text-xs sm:grid-cols-3 sm:divide-x sm:divide-y-0">
@@ -409,21 +429,35 @@ export function PredictIQPage() {
                           {formatINR(item.outstanding_amount)}
                         </td>
                         <td className="tabular-nums px-4 py-3 text-right">
-                          <span className="font-semibold text-[#0F172A]">
-                            {(item.late_probability * 100).toFixed(1)}%
-                          </span>
-                          <div className="mt-1 ml-auto h-1.5 w-16 overflow-hidden rounded-full bg-[#E2E8F0]">
-                            <div
-                              className={`h-full ${
-                                item.risk_tier === "high"
-                                  ? "bg-[#DC2626]"
-                                  : item.risk_tier === "medium"
-                                    ? "bg-[#D97706]"
-                                    : "bg-[#16A34A]"
-                              }`}
-                              style={{ width: `${Math.min(100, item.late_probability * 100)}%` }}
-                            />
-                          </div>
+                          {item.is_already_overdue ? (
+                            <div>
+                              <StatusBadge
+                                status="overdue"
+                                label={`${item.days_past_due ?? 0}d overdue`}
+                              />
+                              <p className="mt-1 text-[10px] text-[#64748B]">Observed overdue</p>
+                            </div>
+                          ) : (
+                            <>
+                              <span className="font-semibold text-[#0F172A]">
+                                {(item.late_probability * 100).toFixed(1)}%
+                              </span>
+                              <div className="mt-1 ml-auto h-1.5 w-16 overflow-hidden rounded-full bg-[#E2E8F0]">
+                                <div
+                                  className={`h-full ${
+                                    item.risk_tier === "high"
+                                      ? "bg-[#DC2626]"
+                                      : item.risk_tier === "medium"
+                                        ? "bg-[#D97706]"
+                                        : "bg-[#16A34A]"
+                                  }`}
+                                  style={{
+                                    width: `${Math.min(100, item.late_probability * 100)}%`,
+                                  }}
+                                />
+                              </div>
+                            </>
+                          )}
                         </td>
                         <td className="tabular-nums px-4 py-3 text-right text-[#64748B]">
                           {item.p10_delay_days.toFixed(0)}d to {item.p90_delay_days.toFixed(0)}d

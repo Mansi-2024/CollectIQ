@@ -171,6 +171,46 @@ const BADGE_MAP: Record<string, { label: string; classes: string }> = {
     classes: "bg-[#F8FAFC] text-[#64748B] border-[#E2E8F0]",
   },
   ignored_event_type: { label: "Ignored", classes: "bg-[#F8FAFC] text-[#64748B] border-[#E2E8F0]" },
+  configured_unverified: {
+    label: "Configured (unverified)",
+    classes: "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]",
+  },
+  unverified: {
+    label: "Unverified",
+    classes: "bg-[#F8FAFC] text-[#475569] border-[#CBD5E1]",
+  },
+  disabled_in_demo: {
+    label: "Disabled in demo",
+    classes: "bg-[#F8FAFC] text-[#475569] border-[#CBD5E1]",
+  },
+  historical_fallback: {
+    label: "Historical estimates",
+    classes: "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]",
+  },
+  ready_to_register: {
+    label: "Ready to activate",
+    classes: "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]",
+  },
+  available: {
+    label: "Available",
+    classes: "bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]",
+  },
+  temporarily_unavailable: {
+    label: "Unavailable",
+    classes: "bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]",
+  },
+  invalid_credentials: {
+    label: "Invalid credentials",
+    classes: "bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]",
+  },
+  model_unavailable: {
+    label: "Model unavailable",
+    classes: "bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]",
+  },
+  rate_limited: {
+    label: "Rate limited",
+    classes: "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]",
+  },
 };
 
 export function StatusBadge({ status, label }: { status: string; label?: string }) {

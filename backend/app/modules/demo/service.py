@@ -16,7 +16,6 @@ STRICT SAFETY INVARIANTS:
 
 from __future__ import annotations
 
-import json
 import random
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -66,7 +65,7 @@ from app.models.receivables import CreditNote, Customer, Invoice, Payment, Payme
 from app.models.tenancy import Membership, Organization, User
 from app.modules.cashiq.service import compute_cashflow_forecast
 from app.modules.customeriq.service import compute_and_upsert_profile, list_drift_alerts
-from app.modules.predictiq.service import register_artifact_for_org, score_open_invoices
+from app.modules.predictiq.service import ensure_model_and_scores_for_org
 from app.modules.receivables.money import ZERO, business_today, to_money
 from app.modules.receivables.service import get_receivables_overview
 from app.services.audit import record_audit_log
@@ -803,7 +802,7 @@ def _build_demo_workspace_records(
             )
         )
 
-    # 6. Seed 40 customer conversations (Apex Auto flagship message KEPT `not_analyzed` for live AI!)
+    # 6. Seed 40 customer conversations (Apex Auto stays `not_analyzed` for live AI!)
     apex_conv = Conversation(
         organization_id=org.id,
         customer_id=customers[0].id,
@@ -988,7 +987,7 @@ def _build_demo_workspace_records(
         )
 
     # 8. Seed 25 payment commitments (kept/fulfilled, partial, broken, confirmed future)
-    #    Note: do NOT pre-populate Apex Auto's AI-extracted commitment so live AgentIQ analysis stays fresh.
+    #    Do NOT pre-populate Apex Auto's AI-extracted commitment (keep live demo fresh).
     commitment_specs: list[tuple[int, int | None, Decimal, int, bool, str, str]] = [
         # Broken promises (past due, unfulfilled)
         (1, 1, Decimal("85000.00"), -8, False, "broken", "Promised RTGS clearance last week."),
@@ -1223,7 +1222,10 @@ def _build_demo_workspace_records(
                 payload_json=payload,
                 payload_sha256=compute_payload_hash(payload),
                 explanation=explanation,
-                ai_rationale="Seeded demo approval item awaiting human review (no live LLM output fabricated).",
+                ai_rationale=(
+                    "Seeded demo approval item awaiting human review "
+                    "(no live LLM output fabricated)."
+                ),
                 risk_level="high" if a_idx < 4 else "medium",
                 status="pending",
                 expires_at=datetime.now(UTC) + timedelta(hours=168),
@@ -1256,27 +1258,15 @@ def _build_demo_workspace_records(
         compute_and_upsert_profile(db, organization_id=org.id, customer_id=cust.id)
     drift_alerts = list_drift_alerts(db, organization_id=org.id)
 
-    predictiq_status = "artifact_unavailable"
-    scored_count = 0
-    artifact_dirs = sorted((REPO_ROOT / "ml" / "artifacts").glob("predictiq-*"))
-    if artifact_dirs:
-        meta_path = artifact_dirs[-1] / "metadata.json"
-        if meta_path.exists():
-            metadata = json.loads(meta_path.read_text(encoding="utf-8"))
-            register_artifact_for_org(
-                db,
-                organization_id=org.id,
-                actor_id=owner_user.id,
-                metadata=metadata,
-                request_id=request_id,
-            )
-            scored = score_open_invoices(
-                db,
-                organization_id=org.id,
-                timezone_name=org.timezone,
-            )
-            scored_count = len(scored)
-            predictiq_status = "scored"
+    ensured = ensure_model_and_scores_for_org(
+        db,
+        organization_id=org.id,
+        actor_id=owner_user.id,
+        timezone_name=org.timezone,
+        score_missing_only=True,
+    )
+    predictiq_status = str(ensured["status"])
+    scored_count = int(ensured["scored_count"])
 
     # Run CashIQ forecast across scenarios using real ledger + PredictIQ output
     cashiq_expected = compute_cashflow_forecast(

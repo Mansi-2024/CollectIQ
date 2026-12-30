@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,8 @@ import xgboost as xgb
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ARTIFACTS_DIR = REPO_ROOT / "ml" / "artifacts"
+TRUSTED_MODELS_DIR = REPO_ROOT / "ml" / "models"
+DEFAULT_TRUSTED_MODEL_DIR = TRUSTED_MODELS_DIR / "predictiq-v2-synthetic"
 
 FEATURE_LABELS: dict[str, str] = {
     "invoice_amount_log": "Invoice amount",
@@ -38,21 +41,69 @@ FEATURE_LABELS: dict[str, str] = {
 }
 
 
-def load_model_bundle(artifact_dir: str | Path) -> dict[str, Any]:
-    path = Path(artifact_dir)
-    if not path.is_absolute():
-        path = REPO_ROOT / path
+def normalize_artifact_dir(artifact_dir: str | Path) -> str:
+    """Return a cross-platform POSIX relative path when inside REPO_ROOT."""
+    raw = str(artifact_dir).replace("\\", "/")
+    path = Path(raw)
+    if path.is_absolute():
+        try:
+            return path.resolve().relative_to(REPO_ROOT.resolve()).as_posix()
+        except ValueError:
+            return path.as_posix()
+    return raw.strip("/")
+
+
+def resolve_artifact_path(artifact_dir: str | Path) -> Path:
+    """Resolve POSIX or legacy Windows relative artifact paths safely within REPO_ROOT."""
+    normalized = str(artifact_dir).replace("\\", "/")
+    path = Path(normalized)
+    if path.is_absolute():
+        return path
+    return REPO_ROOT / normalized
+
+
+def find_latest_trusted_artifact() -> Path | None:
+    """Return the verified packaged model directory, or latest local artifact if present."""
+    if (DEFAULT_TRUSTED_MODEL_DIR / "metadata.json").exists() and (
+        DEFAULT_TRUSTED_MODEL_DIR / "model_bundle.joblib"
+    ).exists():
+        return DEFAULT_TRUSTED_MODEL_DIR
+    candidates = sorted(ARTIFACTS_DIR.glob("predictiq-*"))
+    for cand in reversed(candidates):
+        if (cand / "metadata.json").exists() and (cand / "model_bundle.joblib").exists():
+            return cand
+    return None
+
+
+def verify_artifact_integrity(path: Path) -> None:
+    """Verify SHA-256 checksum recorded in metadata.json before deserializing joblib."""
+    meta_path = path / "metadata.json"
     bundle_path = path / "model_bundle.joblib"
     if not bundle_path.exists():
         raise FileNotFoundError(f"Model artifact not found at {bundle_path}")
-    bundle: dict[str, Any] = joblib.load(bundle_path)
+    if meta_path.exists():
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        expected_sha = meta.get("artifact_sha256")
+        if expected_sha:
+            actual_sha = hashlib.sha256(bundle_path.read_bytes()).hexdigest()
+            if actual_sha != expected_sha:
+                raise ValueError(
+                    f"Model artifact integrity check failed at {bundle_path} "
+                    f"(expected {expected_sha[:12]}, got {actual_sha[:12]})."
+                )
+
+
+def load_model_bundle(artifact_dir: str | Path) -> dict[str, Any]:
+    path = resolve_artifact_path(artifact_dir)
+    if not (path / "model_bundle.joblib").exists():
+        raise FileNotFoundError(f"Model artifact not found at {path / 'model_bundle.joblib'}")
+    verify_artifact_integrity(path)
+    bundle: dict[str, Any] = joblib.load(path / "model_bundle.joblib")
     return bundle
 
 
 def load_model_metadata(artifact_dir: str | Path) -> dict[str, Any]:
-    path = Path(artifact_dir)
-    if not path.is_absolute():
-        path = REPO_ROOT / path
+    path = resolve_artifact_path(artifact_dir)
     meta_path = path / "metadata.json"
     if not meta_path.exists():
         raise FileNotFoundError(f"Model metadata not found at {meta_path}")
@@ -68,7 +119,7 @@ def _format_feature_message(col: str, value: float, contribution: float, method:
     elif col.endswith("_days") or col == "recent3_trend_delta":
         val_txt = f"{value:.1f}d"
     elif col == "prior_settled_count":
-        val_txt = f"{int(round(value))}"
+        val_txt = f"{round(value)}"
     elif col in {"is_festival_month", "is_quarter_end_month", "insufficient_history"}:
         val_txt = "yes" if value >= 0.5 else "no"
     elif col == "invoice_amount_log":

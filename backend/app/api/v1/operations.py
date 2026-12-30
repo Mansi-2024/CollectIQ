@@ -184,10 +184,132 @@ def collections_summary_route(
 
 
 @router.get("/integrations/status")
-def integrations_status_route(ctx: AuthContext = Depends(get_auth_context)) -> dict[str, Any]:
+def integrations_status_route(
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    from sqlalchemy import text
+
+    from app.agent.providers.base import get_ai_status
+    from app.core.config import get_settings
+    from app.modules.predictiq.service import get_model_availability_status
+    from app.payments.service import get_merchant_config_status
+
+    settings = get_settings()
+    whatsapp = get_whatsapp_status()
+    email_sms = get_email_sms_status()
+
+    # 1. PostgreSQL live ping
+    try:
+        db.execute(text("SELECT 1"))
+        pg_status = {"status": "connected", "message": "Database responded to live ping."}
+    except Exception:
+        pg_status = {
+            "status": "temporarily_unavailable",
+            "message": "Database ping did not succeed.",
+        }
+
+    # 2. Redis live ping (distinct from Celery worker health!)
+    redis_status: dict[str, Any]
+    try:
+        import redis as redis_lib
+
+        r = redis_lib.from_url(settings.redis_url, socket_connect_timeout=1, socket_timeout=1)
+        r.ping()
+        redis_status = {"status": "connected", "message": "Redis responded to live ping."}
+    except Exception:
+        redis_status = {
+            "status": "temporarily_unavailable",
+            "message": "Redis is not reachable right now (core API continues running).",
+        }
+
+    # 3. Celery worker (explicitly NOT inferred from Redis ping)
+    celery_status = {
+        "status": "unverified",
+        "message": (
+            "Worker execution is not verified by a Redis ping. Check Render worker logs "
+            "or run a live health task."
+        ),
+    }
+
+    # 4. Gemini / LLM provider (never reports connected without live verify)
+    ai_raw = get_ai_status(verify=False)
+    gemini_status = {
+        "status": ai_raw.get("status", "not_configured"),
+        "provider": ai_raw.get("provider", "none"),
+        "model": ai_raw.get("model"),
+        "message": ai_raw.get("message", ""),
+    }
+
+    # 5. Payment risk ML model
+    model_status = get_model_availability_status(db, organization_id=ctx.organization_id)
+
+    # 6. Razorpay test mode (explicitly disabled_in_demo for synthetic demo workspaces)
+    if getattr(ctx.organization, "is_demo", False):
+        rzp_status: dict[str, Any] = {
+            "status": "disabled_in_demo",
+            "mode": settings.payment_mode,
+            "message": (
+                "External Razorpay payment links are intentionally disabled in synthetic "
+                "demo workspaces. Use bank reconciliation with sample files."
+            ),
+        }
+        webhook_status = {
+            "status": "disabled_in_demo",
+            "message": "Webhook settlement is disabled for synthetic demo workspaces.",
+        }
+    else:
+        rzp_raw = get_merchant_config_status(
+            db, organization_id=ctx.organization_id, verify_connectivity=False
+        )
+        rzp_mapped = (
+            "configured_unverified"
+            if rzp_raw.get("status") == "configured"
+            else rzp_raw.get("status", "not_configured")
+        )
+        rzp_status = {
+            "status": rzp_mapped,
+            "mode": rzp_raw.get("mode", "test"),
+            "live_mode_disabled": bool(rzp_raw.get("live_mode_disabled", True)),
+            "message": rzp_raw.get("message", ""),
+        }
+        webhook_set = bool(rzp_raw.get("webhook_secret_configured"))
+        webhook_status = {
+            "status": "configured_unverified" if webhook_set else "not_configured",
+            "message": (
+                "Webhook signing secret is configured; delivery is verified on first signed event."
+                if webhook_set
+                else "RAZORPAY_WEBHOOK_SECRET is not configured."
+            ),
+        }
+
+    # 7. OCR
+    ocr_enabled = bool(settings.ocr_enabled)
+    ocr_status = {
+        "status": "configured_unverified" if ocr_enabled else "not_configured",
+        "message": (
+            "OCR fallback is enabled for scanned PDFs."
+            if ocr_enabled
+            else "OCR fallback is disabled (text-based PDF, CSV, and Excel imports work normally)."
+        ),
+    }
+
     return {
-        "whatsapp": get_whatsapp_status(),
-        **get_email_sms_status(),
+        "whatsapp": whatsapp,
+        **email_sms,
+        "diagnostics": {
+            "postgresql": pg_status,
+            "redis": redis_status,
+            "celery_worker": celery_status,
+            "gemini": gemini_status,
+            "payment_risk_model": model_status,
+            "razorpay_test_mode": rzp_status,
+            "razorpay_webhook": webhook_status,
+            "whatsapp": whatsapp,
+            "smtp": email_sms.get("email", {"status": "not_configured"}),
+            "sms": email_sms.get("sms", {"status": "not_configured"}),
+            "ocr": ocr_status,
+        },
     }
 
 

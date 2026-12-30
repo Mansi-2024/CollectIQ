@@ -31,6 +31,7 @@ from app.models.enums import InvoiceStatus
 from app.models.intelligence import CashflowObligation, ForecastRun, RiskPrediction
 from app.models.receivables import Customer, Invoice
 from app.modules.cashiq.service import ARRIVAL_KERNEL, compute_cashflow_forecast
+from app.modules.finance.cashflow_math import WeeklyCashPeriodInput, compute_cashflow_projection
 from app.modules.promises.service import compute_promise_reliability
 from app.modules.receivables.money import ZERO, business_today, to_money
 from app.modules.receivables.service import TERMINAL_INACTIVE_STATUSES
@@ -56,53 +57,37 @@ def generate_cash_rescue_plan(
     db: Session,
     *,
     organization_id: UUID,
-    opening_cash: Decimal = ZERO,
+    opening_cash: Decimal | None = None,
     horizon_weeks: int = 8,
     max_actions: int = 12,
+    minimum_cash_buffer: Decimal = ZERO,
     timezone_name: str = "Asia/Kolkata",
 ) -> dict[str, Any]:
     """Build an explainable, constraint-aware Cash Rescue Plan tied to real shortages."""
     today = business_today(timezone_name)
-    opening = to_money(opening_cash)
     base_fc = compute_cashflow_forecast(
         db,
         organization_id=organization_id,
         horizon_weeks=horizon_weeks,
         scenario="expected",
+        opening_cash=opening_cash,
+        minimum_cash_buffer=minimum_cash_buffer,
         timezone_name=timezone_name,
     )
 
-    # Detect projected cash shortages including opening_cash
-    running = opening
-    shortfalls: list[dict[str, Any]] = []
-    min_balance = opening
-    min_balance_date = today.isoformat()
-    for wk in base_fc["weekly_forecast"]:
-        inflow = to_money(Decimal(str(wk["expected_inflow"])))
-        outflow = to_money(Decimal(str(wk["obligations"])))
-        running = running + inflow - outflow
-        if running < min_balance:
-            min_balance = running
-            min_balance_date = str(wk["week_end"])
-        if running < ZERO:
-            shortfalls.append(
-                {
-                    "week": wk["week"],
-                    "label": wk["label"],
-                    "deadline_date": wk["week_end"],
-                    "projected_balance": f"{running:.2f}",
-                    "shortfall_amount": f"{abs(running):.2f}",
-                    "obligations_due": f"{outflow:.2f}",
-                }
-            )
-
+    shortfalls = base_fc["shortfalls"]
     primary_shortfall = shortfalls[0] if shortfalls else None
     shortfall_deadline = (
         date.fromisoformat(primary_shortfall["deadline_date"])
         if primary_shortfall
         else today + timedelta(days=horizon_weeks * 7)
     )
-    peak_shortfall_amt = abs(min_balance) if min_balance < ZERO else ZERO
+    peak_shortfall_raw = base_fc["peak_shortfall_amount"]
+    peak_shortfall_amt = (
+        to_money(Decimal(str(peak_shortfall_raw))) if peak_shortfall_raw is not None else ZERO
+    )
+    min_balance_raw = base_fc["minimum_projected_balance"]
+    min_balance_date = base_fc["minimum_balance_date"] or today.isoformat()
 
     # Load tenant records
     open_invoices = db.execute(
@@ -371,19 +356,29 @@ def generate_cash_rescue_plan(
     remaining_after_base = peak_shortfall_amt
 
     return {
-        "planner_version": PLANNER_VERSION,
+        "planner_version": "cash-rescue-v2",
         "as_of_date": today.isoformat(),
         "horizon_weeks": horizon_weeks,
-        "opening_cash": f"{opening:.2f}",
-        "minimum_projected_balance": f"{min_balance:.2f}",
+        "precision": base_fc["precision"],
+        "same_day_ordering": base_fc["same_day_ordering"],
+        "opening_cash": base_fc["opening_cash"],
+        "opening_cash_status": base_fc["opening_cash_status"],
+        "minimum_projected_balance": min_balance_raw,
         "minimum_balance_date": min_balance_date,
-        "peak_shortfall_amount": f"{peak_shortfall_amt:.2f}",
+        "first_shortfall_date": base_fc["first_shortfall_date"],
+        "peak_shortfall_amount": base_fc["peak_shortfall_amount"],
+        "closing_shortfall_amount": base_fc["closing_shortfall_amount"],
+        "net_cash_movement": base_fc["net_cash_movement"],
+        "projected_closing_balance": base_fc["projected_closing_balance"],
         "shortfalls": shortfalls,
+        "movement_warnings": base_fc["movement_warnings"],
         "base_expected_inflow": base_fc["total_expected_inflow"],
         "total_upcoming_obligations": base_fc["total_upcoming_obligations"],
         "targeted_action_exposure": f"{targeted_exposure:.2f}",
         "assumed_incremental_receipts": "0.00",
-        "remaining_projected_shortfall": f"{remaining_after_base:.2f}",
+        "remaining_projected_shortfall": (
+            f"{remaining_after_base:.2f}" if base_fc["peak_shortfall_amount"] is not None else None
+        ),
         "double_counting_note": (
             "Targeted exposure represents open balances already accounted for in the base "
             "forecast. No unverified incremental cash lift is added automatically."
@@ -485,7 +480,7 @@ def simulate_digital_twin(
     *,
     organization_id: UUID,
     scenario_name: str,
-    opening_cash: Decimal = ZERO,
+    opening_cash: Decimal | None = None,
     horizon_weeks: int = 12,
     invoice_overrides: list[dict[str, Any]] | None = None,
     extra_obligations: list[dict[str, Any]] | None = None,
@@ -495,7 +490,7 @@ def simulate_digital_twin(
 ) -> dict[str, Any]:
     """Isolated What-If financial simulator — NEVER modifies ledger or obligation rows."""
     today = business_today(timezone_name)
-    opening = to_money(opening_cash)
+    opening_val: Decimal | None = to_money(opening_cash) if opening_cash is not None else None
     horizon_end = today + timedelta(days=horizon_weeks * 7)
     overrides_map = {str(o["invoice_id"]): o for o in (invoice_overrides or [])}
     cap_factor = max(0.25, min(1.0, collection_capacity_pct / 100.0))
@@ -505,8 +500,15 @@ def simulate_digital_twin(
         organization_id=organization_id,
         horizon_weeks=horizon_weeks,
         scenario="expected",
+        opening_cash=opening_val,
         timezone_name=timezone_name,
     )
+    resolved_opening: Decimal | None = (
+        to_money(Decimal(str(base_fc["opening_cash"])))
+        if base_fc["opening_cash"] is not None
+        else None
+    )
+    math_opening = resolved_opening if resolved_opening is not None else ZERO
 
     open_invoices = (
         db.execute(
@@ -532,8 +534,11 @@ def simulate_digital_twin(
 
     sim_inflows: list[Decimal] = [ZERO] * horizon_weeks
     sim_outflows: list[Decimal] = [ZERO] * horizon_weeks
+    sim_daily_inflows: dict[date, Decimal] = {}
+    sim_daily_outflows: dict[date, Decimal] = {}
     sim_beyond = ZERO
     total_ar = ZERO
+    max_day = today + timedelta(days=horizon_weeks * 7 - 1)
 
     # Reduced collection capacity shifts base arrival conservatively rather than erasing cash
     capacity_delay_days = int(round((1.0 - cap_factor) * 28))
@@ -572,6 +577,7 @@ def simulate_digital_twin(
                 w_idx = (t_d - today).days // 7
                 if 0 <= w_idx < horizon_weeks:
                     sim_inflows[w_idx] += part
+                    sim_daily_inflows[t_d] = to_money(sim_daily_inflows.get(t_d, ZERO) + part)
                 else:
                     sim_beyond += part
 
@@ -594,66 +600,79 @@ def simulate_digital_twin(
     )
     for obl in real_obls:
         amt = to_money(obl.amount)
-        w_idx = (
-            0
-            if obl.due_date < today
-            else min(horizon_weeks - 1, (obl.due_date - today).days // 7)
-        )
+        eff_day = today if obl.due_date < today else obl.due_date
+        w_idx = min(horizon_weeks - 1, (eff_day - today).days // 7)
+        clamped = min(max_day, eff_day)
         sim_outflows[w_idx] += amt
+        sim_daily_outflows[clamped] = to_money(sim_daily_outflows.get(clamped, ZERO) + amt)
 
     # Hypothetical extra obligations (NEVER persisted to cashflow_obligations!)
     for extra in extra_obligations or []:
         amt = to_money(Decimal(str(extra["amount"])))
         e_date = date.fromisoformat(str(extra["due_date"]))
         if e_date <= horizon_end:
-            w_idx = 0 if e_date < today else min(horizon_weeks - 1, (e_date - today).days // 7)
+            eff_day = today if e_date < today else e_date
+            w_idx = min(horizon_weeks - 1, (eff_day - today).days // 7)
+            clamped = min(max_day, eff_day)
             sim_outflows[w_idx] += amt
+            sim_daily_outflows[clamped] = to_money(sim_daily_outflows.get(clamped, ZERO) + amt)
 
-    base_running = opening
-    sim_running = opening
+    sim_proj = compute_cashflow_projection(
+        as_of_date=today,
+        opening_cash=math_opening,
+        weekly_periods=[
+            WeeklyCashPeriodInput(
+                week=w + 1,
+                week_start=today + timedelta(days=w * 7),
+                week_end=today + timedelta(days=w * 7 + 6),
+                inflows=sim_inflows[w],
+                outflows=sim_outflows[w],
+            )
+            for w in range(horizon_weeks)
+        ],
+        daily_inflows=sim_daily_inflows,
+        daily_outflows=sim_daily_outflows,
+    )
+
     comparison: list[dict[str, Any]] = []
-    shortfall_dates: list[str] = []
-    min_sim_balance = opening
-
     for w in range(horizon_weeks):
         bw = base_fc["weekly_forecast"][w]
-        b_in = to_money(Decimal(str(bw["expected_inflow"])))
-        b_out = to_money(Decimal(str(bw["obligations"])))
-        base_running = base_running + b_in - b_out
-
-        s_in = to_money(sim_inflows[w])
-        s_out = to_money(sim_outflows[w])
-        sim_running = sim_running + s_in - s_out
-        if sim_running < min_sim_balance:
-            min_sim_balance = sim_running
-        if sim_running < ZERO:
-            shortfall_dates.append(str(bw["week_end"]))
-
+        sw = sim_proj["weekly_forecast"][w]
+        base_bal = to_money(Decimal(str(bw["closing_balance"] or bw["cumulative_net_cash"])))
+        sim_bal = to_money(Decimal(str(sw["closing_balance"] or sw["cumulative_net_cash"])))
         comparison.append(
             {
                 "week": w + 1,
                 "label": bw["label"],
                 "week_end": bw["week_end"],
-                "baseline_balance": f"{base_running:.2f}",
-                "simulated_balance": f"{sim_running:.2f}",
-                "delta_balance": f"{(sim_running - base_running):.2f}",
-                "simulated_inflow": f"{s_in:.2f}",
-                "simulated_outflow": f"{s_out:.2f}",
+                "baseline_balance": f"{base_bal:.2f}",
+                "simulated_balance": f"{sim_bal:.2f}",
+                "delta_balance": f"{(sim_bal - base_bal):.2f}",
+                "simulated_inflow": sw["expected_inflow"],
+                "simulated_outflow": sw["obligations"],
             }
         )
 
+    base_end = to_money(
+        Decimal(str(base_fc["projected_closing_balance"] or base_fc["net_cash_movement"]))
+    )
+    sim_end = to_money(Decimal(str(sim_proj["projected_closing_balance"] or "0.00")))
+    shortfall_dates = [str(sf["deadline_date"]) for sf in sim_proj["shortfalls"]]
+
     result: dict[str, Any] = {
-        "simulator_version": SIMULATOR_VERSION,
+        "simulator_version": "digital-twin-v2",
         "scenario_name": scenario_name.strip() or "Custom Scenario",
         "hypothetical_only": True,
         "ledger_modified": False,
-        "opening_cash": f"{opening:.2f}",
+        "opening_cash": f"{math_opening:.2f}",
+        "opening_cash_status": base_fc["opening_cash_status"],
         "horizon_weeks": horizon_weeks,
         "collection_capacity_pct": collection_capacity_pct,
-        "baseline_ending_balance": f"{base_running:.2f}",
-        "simulated_ending_balance": f"{sim_running:.2f}",
-        "balance_difference": f"{(sim_running - base_running):.2f}",
-        "minimum_projected_balance": f"{min_sim_balance:.2f}",
+        "baseline_ending_balance": f"{base_end:.2f}",
+        "simulated_ending_balance": f"{sim_end:.2f}",
+        "balance_difference": f"{(sim_end - base_end):.2f}",
+        "minimum_projected_balance": sim_proj["minimum_projected_balance"],
+        "peak_shortfall_amount": sim_proj["peak_shortfall_amount"],
         "shortfall_dates": shortfall_dates,
         "beyond_horizon_inflow": f"{to_money(sim_beyond):.2f}",
         "weekly_comparison": comparison,

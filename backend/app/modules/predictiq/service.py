@@ -1,3 +1,4 @@
+import json
 import sys
 from datetime import date
 from pathlib import Path
@@ -21,7 +22,13 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from ml.features.builder import build_temporal_features  # noqa: E402
-from ml.inference.predictor import load_model_bundle, predict_batch  # noqa: E402
+from ml.inference.predictor import (  # noqa: E402
+    find_latest_trusted_artifact,
+    load_model_bundle,
+    normalize_artifact_dir,
+    predict_batch,
+    resolve_artifact_path,
+)
 from ml.training.train_predictiq import train_and_evaluate  # noqa: E402
 
 
@@ -69,7 +76,7 @@ def register_artifact_for_org(
         else None,
         feature_names=metadata.get("feature_columns", []),
         metrics_json=metadata.get("metrics", {}),
-        artifact_dir=metadata["artifact_dir"],
+        artifact_dir=normalize_artifact_dir(metadata["artifact_dir"]),
         is_active=True,
         trained_by_user_id=actor_id,
     )
@@ -121,7 +128,159 @@ def get_active_model(db: Session, *, organization_id: UUID) -> ModelVersion | No
             ModelVersion.is_active.is_(True),
         )
         .order_by(ModelVersion.created_at.desc())
+        .limit(1)
     ).scalar_one_or_none()
+
+
+def get_model_availability_status(db: Session, *, organization_id: UUID) -> dict[str, Any]:
+    """Return honest availability state for the organization's payment-risk model."""
+    active = get_active_model(db, organization_id=organization_id)
+    if active is not None:
+        resolved = resolve_artifact_path(active.artifact_dir)
+        if (resolved / "model_bundle.joblib").exists():
+            return {
+                "status": "available",
+                "version_tag": active.version_tag,
+                "dataset_source": active.dataset_source,
+                "artifact_dir": normalize_artifact_dir(active.artifact_dir),
+                "message": "Trusted payment risk model is loaded and verified.",
+            }
+    trusted = find_latest_trusted_artifact()
+    if trusted is not None:
+        return {
+            "status": "ready_to_register",
+            "version_tag": trusted.name,
+            "dataset_source": "synthetic_indian_msme_v2",
+            "artifact_dir": normalize_artifact_dir(trusted),
+            "message": (
+                "Verified pre-trained model is bundled and ready for automatic registration."
+            ),
+        }
+    return {
+        "status": "historical_fallback",
+        "version_tag": None,
+        "dataset_source": None,
+        "artifact_dir": None,
+        "message": (
+            "No model artifact found on server. Using honest historical customer payment "
+            "averages until a verified model is provisioned."
+        ),
+    }
+
+
+def ensure_model_and_scores_for_org(
+    db: Session,
+    *,
+    organization_id: UUID,
+    actor_id: UUID | None = None,
+    timezone_name: str = "Asia/Kolkata",
+    score_missing_only: bool = True,
+) -> dict[str, Any]:
+    """Idempotently register the trusted bundled artifact and score missing eligible invoices."""
+    active = get_active_model(db, organization_id=organization_id)
+    artifact_ok = (
+        active is not None
+        and (resolve_artifact_path(active.artifact_dir) / "model_bundle.joblib").exists()
+    )
+    registered_new = False
+
+    if not artifact_ok:
+        trusted_dir = find_latest_trusted_artifact()
+        if trusted_dir is None:
+            return {
+                "status": "artifact_unavailable",
+                "model_version": None,
+                "registered_new": False,
+                "scored_count": 0,
+            }
+        meta_path = trusted_dir / "metadata.json"
+        metadata = json.loads(meta_path.read_text(encoding="utf-8"))
+        # Reuse existing row for this tag if present instead of colliding with unique constraint
+        existing_same_tag = db.execute(
+            select(ModelVersion).where(
+                ModelVersion.organization_id == organization_id,
+                ModelVersion.version_tag == metadata["version_tag"],
+            )
+        ).scalar_one_or_none()
+        if existing_same_tag is not None:
+            prev_actives = (
+                db.execute(
+                    select(ModelVersion).where(
+                        ModelVersion.organization_id == organization_id,
+                        ModelVersion.is_active.is_(True),
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            for m in prev_actives:
+                m.is_active = False
+            existing_same_tag.artifact_dir = normalize_artifact_dir(metadata["artifact_dir"])
+            existing_same_tag.is_active = True
+            db.commit()
+            db.refresh(existing_same_tag)
+            active = existing_same_tag
+        else:
+            active = register_artifact_for_org(
+                db,
+                organization_id=organization_id,
+                actor_id=actor_id,
+                metadata=metadata,
+            )
+            registered_new = True
+
+    assert active is not None
+    # Check which open invoices already have a prediction from this active model version
+    open_ids = {
+        row[0]
+        for row in db.execute(
+            select(Invoice.id).where(
+                Invoice.organization_id == organization_id,
+                Invoice.outstanding_amount > ZERO,
+                Invoice.status.notin_(TERMINAL_INACTIVE_STATUSES | {InvoiceStatus.PAID.value}),
+            )
+        ).all()
+    }
+    if not open_ids:
+        return {
+            "status": "no_open_invoices",
+            "model_version": active.version_tag,
+            "registered_new": registered_new,
+            "scored_count": 0,
+        }
+
+    existing_scored_ids = {
+        row[0]
+        for row in db.execute(
+            select(RiskPrediction.invoice_id).where(
+                RiskPrediction.organization_id == organization_id,
+                RiskPrediction.model_version_id == active.id,
+                RiskPrediction.invoice_id.in_(open_ids),
+            )
+        ).all()
+    }
+    missing_ids = open_ids - existing_scored_ids
+    if score_missing_only and not missing_ids:
+        return {
+            "status": "up_to_date",
+            "model_version": active.version_tag,
+            "registered_new": registered_new,
+            "scored_count": 0,
+        }
+
+    target_ids = missing_ids if score_missing_only else None
+    scored = score_open_invoices(
+        db,
+        organization_id=organization_id,
+        timezone_name=timezone_name,
+        only_invoice_ids=target_ids,
+    )
+    return {
+        "status": "scored",
+        "model_version": active.version_tag,
+        "registered_new": registered_new,
+        "scored_count": len(scored),
+    }
 
 
 def _build_org_dataframes(
@@ -180,6 +339,7 @@ def score_open_invoices(
     *,
     organization_id: UUID,
     timezone_name: str = "Asia/Kolkata",
+    only_invoice_ids: set[UUID] | None = None,
 ) -> list[dict[str, Any]]:
     model_ver = get_active_model(db, organization_id=organization_id)
     if model_ver is None:
@@ -197,6 +357,9 @@ def score_open_invoices(
     open_mask = ~feat_df["status"].isin(
         list(TERMINAL_INACTIVE_STATUSES | {InvoiceStatus.PAID.value})
     )
+    if only_invoice_ids is not None:
+        allowed_strs = {str(i) for i in only_invoice_ids}
+        open_mask = open_mask & feat_df["invoice_id"].isin(allowed_strs)
     open_feat_df = feat_df[open_mask].reset_index(drop=True)
     if open_feat_df.empty:
         return []

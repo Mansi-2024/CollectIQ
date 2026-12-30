@@ -44,10 +44,34 @@ interface CollectionPolicy {
   default_link_expiry_hours: number;
 }
 
+interface DiagnosticItem {
+  status: string;
+  message?: string;
+  provider?: string;
+  model?: string | null;
+  mode?: string;
+  version_tag?: string | null;
+  live_mode_disabled?: boolean;
+  missing_requirements?: string[];
+}
+
 interface IntegrationsResp {
   whatsapp: { status: string; missing_requirements?: string[] };
   email: { status: string };
   sms: { status: string };
+  diagnostics?: {
+    postgresql: DiagnosticItem;
+    redis: DiagnosticItem;
+    celery_worker: DiagnosticItem;
+    gemini: DiagnosticItem;
+    payment_risk_model: DiagnosticItem;
+    razorpay_test_mode: DiagnosticItem;
+    razorpay_webhook: DiagnosticItem;
+    whatsapp: DiagnosticItem;
+    smtp: DiagnosticItem;
+    sms: DiagnosticItem;
+    ocr: DiagnosticItem;
+  };
 }
 
 interface RazorpayStatus {
@@ -64,6 +88,7 @@ interface RazorpayStatus {
 
 interface AIStatus {
   configured: boolean;
+  status?: string;
   provider: string;
   model: string | null;
   message: string;
@@ -179,6 +204,24 @@ export function SettingsPage() {
     queryFn: () => apiRequest<RazorpayStatus>("/api/v1/recoveriq/config"),
     enabled: tab === "integrations",
   });
+
+  const [verifyAiResult, setVerifyAiResult] = useState<AIStatus | null>(null);
+  const [verifyingAi, setVerifyingAi] = useState(false);
+
+  async function verifyAiConnection() {
+    setVerifyingAi(true);
+    setErrMsg(null);
+    try {
+      const res = await apiRequest<AIStatus>("/api/v1/agentiq/status?verify=true");
+      setVerifyAiResult(res);
+      queryClient.invalidateQueries({ queryKey: ["agentiq-status"] });
+      queryClient.invalidateQueries({ queryKey: ["integrations-status"] });
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : "Could not verify AI connection.");
+    } finally {
+      setVerifyingAi(false);
+    }
+  }
 
   const aiQuery = useQuery({
     queryKey: ["agentiq-status"],
@@ -334,131 +377,87 @@ export function SettingsPage() {
 
         {tab === "org" && (
           <div className="space-y-4">
-          <LoadDemoWorkspaceCard compact />
-          <Card>
-            <SectionHeader
-              title="Business profile"
-              description="Active tenant boundary and authenticated user access level."
-              actions={
-                isAdmin && (
-                  <Button variant="secondary" onClick={downloadOrgExport}>
-                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                    Export Org Data (JSON)
-                  </Button>
-                )
-              }
-            />
-            <dl className="grid grid-cols-1 gap-4 p-5 text-xs sm:grid-cols-2 lg:grid-cols-3">
-              {[
-                ["Organization Name", organization?.name ?? "—"],
-                ["Legal Name", organization?.legal_name ?? "—"],
-                ["GSTIN", organization?.gstin ?? "Not provided"],
-                ["Default Currency", organization?.default_currency ?? "INR"],
-                ["Business Timezone", organization?.timezone ?? "Asia/Kolkata"],
-                ["Default Credit Terms", `${organization?.default_credit_terms_days ?? 30} days`],
-                ["Signed-in User", `${user?.full_name ?? "—"} (${user?.email ?? ""})`],
-                ["Role", role ?? "member"],
-              ].map(([label, val]) => (
-                <div
-                  key={String(label)}
-                  className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5"
-                >
-                  <dt className="text-[#64748B]">{label}</dt>
-                  <dd className="mt-1 font-semibold text-[#0F172A] capitalize">{val}</dd>
-                </div>
-              ))}
-            </dl>
-            {isAdmin && (
-              <div className="border-t border-[#E2E8F0] p-5 text-xs">
-                <p className="mb-3 font-semibold text-[#0F172A]">
-                  Update Business Profile &amp; GSTIN
-                </p>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <Field label="Legal Name" htmlFor="org-legal">
-                    <Input
-                      id="org-legal"
-                      value={profileLegalName}
-                      onChange={(e) => setProfileLegalName(e.target.value)}
-                      placeholder="Registered legal entity name"
-                    />
-                  </Field>
-                  <Field label="GSTIN (Optional)" htmlFor="org-gstin">
-                    <Input
-                      id="org-gstin"
-                      maxLength={15}
-                      value={profileGstin}
-                      onChange={(e) => setProfileGstin(e.target.value.toUpperCase())}
-                      placeholder="27AABCU9603R1ZM"
-                    />
-                  </Field>
-                  <Field label="Default Credit Days" htmlFor="org-terms">
-                    <Input
-                      id="org-terms"
-                      type="number"
-                      min={0}
-                      max={365}
-                      value={profileTerms}
-                      onChange={(e) => setProfileTerms(e.target.value)}
-                    />
-                  </Field>
-                </div>
-                <div className="mt-3 flex justify-end">
-                  <Button
-                    variant="primary"
-                    size="md"
-                    disabled={saveProfileMutation.isPending}
-                    onClick={() => saveProfileMutation.mutate()}
+            <LoadDemoWorkspaceCard compact />
+            <Card>
+              <SectionHeader
+                title="Business profile"
+                description="Active tenant boundary and authenticated user access level."
+                actions={
+                  isAdmin && (
+                    <Button variant="secondary" onClick={downloadOrgExport}>
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      Export Org Data (JSON)
+                    </Button>
+                  )
+                }
+              />
+              <dl className="grid grid-cols-1 gap-4 p-5 text-xs sm:grid-cols-2 lg:grid-cols-3">
+                {[
+                  ["Organization Name", organization?.name ?? "—"],
+                  ["Legal Name", organization?.legal_name ?? "—"],
+                  ["GSTIN", organization?.gstin ?? "Not provided"],
+                  ["Default Currency", organization?.default_currency ?? "INR"],
+                  ["Business Timezone", organization?.timezone ?? "Asia/Kolkata"],
+                  ["Default Credit Terms", `${organization?.default_credit_terms_days ?? 30} days`],
+                  ["Signed-in User", `${user?.full_name ?? "—"} (${user?.email ?? ""})`],
+                  ["Role", role ?? "member"],
+                ].map(([label, val]) => (
+                  <div
+                    key={String(label)}
+                    className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5"
                   >
-                    {saveProfileMutation.isPending ? "Saving…" : "Save Business Profile"}
-                  </Button>
+                    <dt className="text-[#64748B]">{label}</dt>
+                    <dd className="mt-1 font-semibold text-[#0F172A] capitalize">{val}</dd>
+                  </div>
+                ))}
+              </dl>
+              {isAdmin && (
+                <div className="border-t border-[#E2E8F0] p-5 text-xs">
+                  <p className="mb-3 font-semibold text-[#0F172A]">
+                    Update Business Profile &amp; GSTIN
+                  </p>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <Field label="Legal Name" htmlFor="org-legal">
+                      <Input
+                        id="org-legal"
+                        value={profileLegalName}
+                        onChange={(e) => setProfileLegalName(e.target.value)}
+                        placeholder="Registered legal entity name"
+                      />
+                    </Field>
+                    <Field label="GSTIN (Optional)" htmlFor="org-gstin">
+                      <Input
+                        id="org-gstin"
+                        maxLength={15}
+                        value={profileGstin}
+                        onChange={(e) => setProfileGstin(e.target.value.toUpperCase())}
+                        placeholder="27AABCU9603R1ZM"
+                      />
+                    </Field>
+                    <Field label="Default Credit Days" htmlFor="org-terms">
+                      <Input
+                        id="org-terms"
+                        type="number"
+                        min={0}
+                        max={365}
+                        value={profileTerms}
+                        onChange={(e) => setProfileTerms(e.target.value)}
+                      />
+                    </Field>
+                  </div>
+                  <div className="mt-3 flex justify-end">
+                    <Button
+                      variant="primary"
+                      size="md"
+                      disabled={saveProfileMutation.isPending}
+                      onClick={() => saveProfileMutation.mutate()}
+                    >
+                      {saveProfileMutation.isPending ? "Saving…" : "Save Business Profile"}
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            )}
-            {isAdmin && (
-              <div className="border-t border-[#E2E8F0] p-5 text-xs">
-                <p className="mb-3 font-semibold text-[#0F172A]">Update Business Profile &amp; GSTIN</p>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <Field label="Legal Name" htmlFor="org-legal">
-                    <Input
-                      id="org-legal"
-                      value={profileLegalName}
-                      onChange={(e) => setProfileLegalName(e.target.value)}
-                      placeholder="Registered legal entity name"
-                    />
-                  </Field>
-                  <Field label="GSTIN (Optional)" htmlFor="org-gstin">
-                    <Input
-                      id="org-gstin"
-                      maxLength={15}
-                      value={profileGstin}
-                      onChange={(e) => setProfileGstin(e.target.value.toUpperCase())}
-                      placeholder="27AABCU9603R1ZM"
-                    />
-                  </Field>
-                  <Field label="Default Credit Days" htmlFor="org-terms">
-                    <Input
-                      id="org-terms"
-                      type="number"
-                      min={0}
-                      max={365}
-                      value={profileTerms}
-                      onChange={(e) => setProfileTerms(e.target.value)}
-                    />
-                  </Field>
-                </div>
-                <div className="mt-3 flex justify-end">
-                  <Button
-                    variant="primary"
-                    size="md"
-                    disabled={saveProfileMutation.isPending}
-                    onClick={() => saveProfileMutation.mutate()}
-                  >
-                    {saveProfileMutation.isPending ? "Saving…" : "Save Business Profile"}
-                  </Button>
-                </div>
-              </div>
-            )}
-          </Card>
+              )}
+            </Card>
           </div>
         )}
 
@@ -855,16 +854,33 @@ export function SettingsPage() {
                     </h3>
                   </div>
                   <StatusBadge
-                    status={aiQuery.data?.configured ? "configured" : "not_configured"}
+                    status={
+                      verifyAiResult?.status ??
+                      aiQuery.data?.status ??
+                      (aiQuery.data?.configured ? "configured_unverified" : "not_configured")
+                    }
                   />
                 </div>
                 <p className="mt-2 text-xs text-[#475569]">
-                  {aiQuery.data?.message ?? "Checking configured LLM adapter…"}
+                  {verifyAiResult?.message ??
+                    aiQuery.data?.message ??
+                    "Checking configured LLM adapter…"}
                 </p>
-                <p className="mt-3 border-t border-[#E2E8F0] pt-3 text-[11px] text-[#64748B]">
-                  Provider: {aiQuery.data?.provider ?? "none"}
-                  {aiQuery.data?.model ? ` · Model: ${aiQuery.data.model}` : ""}
-                </p>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] pt-3 text-[11px] text-[#64748B]">
+                  <span>
+                    Provider: {aiQuery.data?.provider ?? "none"}
+                    {aiQuery.data?.model ? ` · Model: ${aiQuery.data.model}` : ""}
+                  </span>
+                  {isAdmin && aiQuery.data?.configured && (
+                    <Button
+                      variant="secondary"
+                      disabled={verifyingAi}
+                      onClick={() => verifyAiConnection()}
+                    >
+                      {verifyingAi ? "Checking…" : "Verify connection"}
+                    </Button>
+                  )}
+                </div>
               </Card>
 
               <Card className="p-5">
@@ -908,6 +924,56 @@ export function SettingsPage() {
                 </div>
               </Card>
             </div>
+
+            {integQuery.data?.diagnostics && (
+              <Card>
+                <SectionHeader
+                  title="System &amp; Integration Health"
+                  description="Live checks are separated from unverified environment variables. No secrets or host URLs are exposed."
+                />
+                <TableShell>
+                  <table className="w-full min-w-[600px] text-left text-xs">
+                    <thead className="bg-[#F8FAFC] font-medium text-[#64748B]">
+                      <tr>
+                        <th className="px-4 py-2.5">Component</th>
+                        <th className="px-4 py-2.5">Status</th>
+                        <th className="px-4 py-2.5">Details</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E2E8F0]">
+                      {(
+                        [
+                          ["PostgreSQL", integQuery.data.diagnostics.postgresql],
+                          ["Redis", integQuery.data.diagnostics.redis],
+                          ["Background worker (Celery)", integQuery.data.diagnostics.celery_worker],
+                          ["Gemini AI provider", integQuery.data.diagnostics.gemini],
+                          ["Payment risk model", integQuery.data.diagnostics.payment_risk_model],
+                          ["Razorpay test mode", integQuery.data.diagnostics.razorpay_test_mode],
+                          ["Razorpay webhooks", integQuery.data.diagnostics.razorpay_webhook],
+                          ["WhatsApp", integQuery.data.diagnostics.whatsapp],
+                          ["Email (SMTP)", integQuery.data.diagnostics.smtp],
+                          ["SMS", integQuery.data.diagnostics.sms],
+                          ["Scanned PDF OCR", integQuery.data.diagnostics.ocr],
+                        ] as Array<[string, DiagnosticItem]>
+                      ).map(([label, item]) => (
+                        <tr key={label}>
+                          <td className="px-4 py-2.5 font-medium text-[#0F172A]">{label}</td>
+                          <td className="px-4 py-2.5">
+                            <StatusBadge status={item?.status ?? "unverified"} />
+                          </td>
+                          <td className="px-4 py-2.5 text-[#475569]">
+                            {item?.message ??
+                              (item?.missing_requirements?.length
+                                ? "Missing required account settings."
+                                : "—")}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </TableShell>
+              </Card>
+            )}
           </div>
         )}
 

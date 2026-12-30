@@ -65,14 +65,21 @@ def _serialize_obligation(o: CashflowObligation) -> dict[str, Any]:
 def get_forecast_route(
     horizon_weeks: int = Query(default=12, ge=4, le=26),
     scenario: str = Query(default="expected"),
+    opening_cash: Decimal | None = Query(default=None),
+    minimum_cash_buffer: Decimal = Query(default=Decimal("0.00"), ge=0),
     ctx: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    resolved_opening = (
+        opening_cash if opening_cash is not None else ctx.organization.available_cash
+    )
     return compute_cashflow_forecast(
         db,
         organization_id=ctx.organization_id,
         horizon_weeks=horizon_weeks,
         scenario=scenario,
+        opening_cash=resolved_opening,
+        minimum_cash_buffer=minimum_cash_buffer,
         timezone_name=ctx.organization.timezone,
     )
 

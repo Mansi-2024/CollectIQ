@@ -1,0 +1,622 @@
+{
+  "version_tag": "predictiq-v2-synthetic",
+  "dataset_source": "synthetic_indian_msme_v2",
+  "disclaimer": "Metrics evaluated on held-out chronological synthetic Indian MSME split. Not verified live pilot customer performance.",
+  "trained_at": "2026-12-29T05:20:14.687927+00:00",
+  "seed": 42,
+  "classifier_algorithm": "random_forest",
+  "regressor_algorithm": "random_forest_reg",
+  "calibration_method": "sigmoid_platt_on_validation_fold",
+  "explanation_method": "local_perturbation",
+  "cqr_interval_pad_days": 1.526,
+  "feature_columns": [
+    "invoice_amount_log",
+    "credit_terms_days",
+    "invoice_month",
+    "invoice_quarter",
+    "is_quarter_end_month",
+    "is_festival_month",
+    "prior_settled_count",
+    "insufficient_history",
+    "prior_avg_delay_days",
+    "prior_median_delay_days",
+    "prior_std_delay_days",
+    "prior_delay_iqr_days",
+    "prior_ewma_delay_days",
+    "prior_on_time_rate",
+    "prior_late_rate",
+    "recent3_avg_delay_days",
+    "recent3_trend_delta",
+    "prior_partial_payment_rate",
+    "prior_avg_invoice_log",
+    "amount_vs_hist_ratio"
+  ],
+  "data_audit": {
+    "total_raw_invoices": 5086,
+    "settled_invoices_used": 4481,
+    "open_excluded_from_supervised": 605,
+    "duplicate_invoice_numbers": 0,
+    "late_rate_overall": 0.7364,
+    "cold_start_rows": 1774,
+    "cold_start_share": 0.3959,
+    "delay_days_summary": {
+      "min": -15.0,
+      "p10": -6.0,
+      "median": 9.0,
+      "mean": 11.12,
+      "p90": 33.0,
+      "max": 82.0,
+      "iqr": 21.0
+    },
+    "feature_missing_counts": {
+      "prior_avg_delay_days": 821,
+      "prior_median_delay_days": 821,
+      "prior_std_delay_days": 821,
+      "prior_delay_iqr_days": 821,
+      "prior_ewma_delay_days": 821,
+      "prior_on_time_rate": 821,
+      "prior_late_rate": 821,
+      "recent3_avg_delay_days": 821,
+      "prior_partial_payment_rate": 821,
+      "prior_avg_invoice_log": 821
+    },
+    "note": "Missing prior_* features occur strictly when a customer has 0 settled invoices prior to snapshot_date (genuine cold-start, imputed via training-fold median only)."
+  },
+  "splits": {
+    "train_rows": 2912,
+    "val_rows": 672,
+    "test_rows": 897,
+    "train_window_start": "2025-07-28",
+    "train_window_end": "2026-05-10",
+    "val_window_start": "2026-05-10",
+    "val_window_end": "2026-07-21",
+    "test_window_start": "2026-07-22",
+    "test_window_end": "2026-12-06"
+  },
+  "metrics": {
+    "baselines_test": {
+      "majority_class": {
+        "threshold": 0.5,
+        "accuracy": 0.7246,
+        "roc_auc": 0.5,
+        "pr_auc": 0.7246,
+        "brier_score": 0.1998,
+        "precision": 0.7246,
+        "recall": 1.0,
+        "specificity": 0.0,
+        "f1": 0.8403,
+        "flagged_count": 897,
+        "flagged_rate": 1.0,
+        "confusion_matrix": [
+          [
+            0,
+            247
+          ],
+          [
+            0,
+            650
+          ]
+        ],
+        "positive_rate": 0.7246
+      },
+      "invoice_aging_rules": {
+        "threshold": 0.5,
+        "accuracy": 0.4292,
+        "roc_auc": 0.5136,
+        "pr_auc": 0.7207,
+        "brier_score": 0.302,
+        "precision": 0.7315,
+        "recall": 0.3354,
+        "specificity": 0.6761,
+        "f1": 0.4599,
+        "flagged_count": 298,
+        "flagged_rate": 0.3322,
+        "confusion_matrix": [
+          [
+            167,
+            80
+          ],
+          [
+            432,
+            218
+          ]
+        ],
+        "positive_rate": 0.7246,
+        "top_k": {
+          "top_10pct": {
+            "review_count": 90,
+            "score_cutoff": 0.5854,
+            "late_captured": 57,
+            "precision_at_k": 0.6333,
+            "recall_at_k": 0.0877,
+            "lift_at_k": 0.874
+          },
+          "top_20pct": {
+            "review_count": 179,
+            "score_cutoff": 0.5636,
+            "late_captured": 127,
+            "precision_at_k": 0.7095,
+            "recall_at_k": 0.1954,
+            "lift_at_k": 0.979
+          },
+          "top_30pct": {
+            "review_count": 269,
+            "score_cutoff": 0.5096,
+            "late_captured": 192,
+            "precision_at_k": 0.7138,
+            "recall_at_k": 0.2954,
+            "lift_at_k": 0.985
+          }
+        }
+      },
+      "smoothed_customer_late_rate": {
+        "threshold": 0.5,
+        "accuracy": 0.7302,
+        "roc_auc": 0.6657,
+        "pr_auc": 0.8281,
+        "brier_score": 0.1876,
+        "precision": 0.7519,
+        "recall": 0.9369,
+        "specificity": 0.1862,
+        "f1": 0.8342,
+        "flagged_count": 810,
+        "flagged_rate": 0.903,
+        "confusion_matrix": [
+          [
+            46,
+            201
+          ],
+          [
+            41,
+            609
+          ]
+        ],
+        "positive_rate": 0.7246,
+        "top_k": {
+          "top_10pct": {
+            "review_count": 90,
+            "score_cutoff": 0.9224,
+            "late_captured": 81,
+            "precision_at_k": 0.9,
+            "recall_at_k": 0.1246,
+            "lift_at_k": 1.242
+          },
+          "top_20pct": {
+            "review_count": 179,
+            "score_cutoff": 0.8634,
+            "late_captured": 157,
+            "precision_at_k": 0.8771,
+            "recall_at_k": 0.2415,
+            "lift_at_k": 1.21
+          },
+          "top_30pct": {
+            "review_count": 269,
+            "score_cutoff": 0.8224,
+            "late_captured": 233,
+            "precision_at_k": 0.8662,
+            "recall_at_k": 0.3585,
+            "lift_at_k": 1.195
+          }
+        }
+      },
+      "historical_avg_delay_regressor": {
+        "mae": 10.833,
+        "rmse": 14.238,
+        "median_ae": 8.444
+      }
+    },
+    "classifier_validation_comparison": {
+      "logistic_regression": {
+        "threshold": 0.5,
+        "accuracy": 0.7024,
+        "roc_auc": 0.6145,
+        "pr_auc": 0.8102,
+        "brier_score": 0.1949,
+        "precision": 0.7358,
+        "recall": 0.9246,
+        "specificity": 0.0994,
+        "f1": 0.8195,
+        "flagged_count": 617,
+        "flagged_rate": 0.9182,
+        "confusion_matrix": [
+          [
+            18,
+            163
+          ],
+          [
+            37,
+            454
+          ]
+        ],
+        "positive_rate": 0.7307
+      },
+      "random_forest": {
+        "threshold": 0.5,
+        "accuracy": 0.7292,
+        "roc_auc": 0.6695,
+        "pr_auc": 0.8385,
+        "brier_score": 0.1846,
+        "precision": 0.7464,
+        "recall": 0.9532,
+        "specificity": 0.1215,
+        "f1": 0.8372,
+        "flagged_count": 627,
+        "flagged_rate": 0.933,
+        "confusion_matrix": [
+          [
+            22,
+            159
+          ],
+          [
+            23,
+            468
+          ]
+        ],
+        "positive_rate": 0.7307
+      },
+      "xgboost": {
+        "threshold": 0.5,
+        "accuracy": 0.7262,
+        "roc_auc": 0.6646,
+        "pr_auc": 0.822,
+        "brier_score": 0.1892,
+        "precision": 0.7786,
+        "recall": 0.8737,
+        "specificity": 0.326,
+        "f1": 0.8234,
+        "flagged_count": 551,
+        "flagged_rate": 0.8199,
+        "confusion_matrix": [
+          [
+            59,
+            122
+          ],
+          [
+            62,
+            429
+          ]
+        ],
+        "positive_rate": 0.7307
+      }
+    },
+    "selected_thresholds_validation": {
+      "default_0_50": 0.5,
+      "youden_balanced": 0.7,
+      "max_f1": 0.46,
+      "top_20pct_cutoff": 0.8506,
+      "low_max": 0.7,
+      "high_min": 0.8506
+    },
+    "classifier_test_uncalibrated": {
+      "threshold": 0.5,
+      "accuracy": 0.7258,
+      "roc_auc": 0.7063,
+      "pr_auc": 0.8566,
+      "brier_score": 0.1793,
+      "precision": 0.7469,
+      "recall": 0.94,
+      "specificity": 0.1619,
+      "f1": 0.8324,
+      "flagged_count": 818,
+      "flagged_rate": 0.9119,
+      "confusion_matrix": [
+        [
+          40,
+          207
+        ],
+        [
+          39,
+          611
+        ]
+      ],
+      "positive_rate": 0.7246
+    },
+    "classifier_test_calibrated": {
+      "threshold": 0.7,
+      "accuracy": 0.6667,
+      "roc_auc": 0.7063,
+      "pr_auc": 0.8566,
+      "brier_score": 0.1802,
+      "precision": 0.833,
+      "recall": 0.6754,
+      "specificity": 0.6437,
+      "f1": 0.746,
+      "flagged_count": 527,
+      "flagged_rate": 0.5875,
+      "confusion_matrix": [
+        [
+          159,
+          88
+        ],
+        [
+          211,
+          439
+        ]
+      ],
+      "positive_rate": 0.7246
+    },
+    "classifier_test_calibrated_default_0_50": {
+      "threshold": 0.5,
+      "accuracy": 0.7235,
+      "roc_auc": 0.7063,
+      "pr_auc": 0.8566,
+      "brier_score": 0.1802,
+      "precision": 0.7258,
+      "recall": 0.9938,
+      "specificity": 0.0121,
+      "f1": 0.839,
+      "flagged_count": 890,
+      "flagged_rate": 0.9922,
+      "confusion_matrix": [
+        [
+          3,
+          244
+        ],
+        [
+          4,
+          646
+        ]
+      ],
+      "positive_rate": 0.7246
+    },
+    "classifier_test_calibrated_youden": {
+      "threshold": 0.7,
+      "accuracy": 0.6667,
+      "roc_auc": 0.7063,
+      "pr_auc": 0.8566,
+      "brier_score": 0.1802,
+      "precision": 0.833,
+      "recall": 0.6754,
+      "specificity": 0.6437,
+      "f1": 0.746,
+      "flagged_count": 527,
+      "flagged_rate": 0.5875,
+      "confusion_matrix": [
+        [
+          159,
+          88
+        ],
+        [
+          211,
+          439
+        ]
+      ],
+      "positive_rate": 0.7246
+    },
+    "classifier_test_calibrated_max_f1": {
+      "threshold": 0.46,
+      "accuracy": 0.7235,
+      "roc_auc": 0.7063,
+      "pr_auc": 0.8566,
+      "brier_score": 0.1802,
+      "precision": 0.7243,
+      "recall": 0.9985,
+      "specificity": 0.0,
+      "f1": 0.8396,
+      "flagged_count": 896,
+      "flagged_rate": 0.9989,
+      "confusion_matrix": [
+        [
+          0,
+          247
+        ],
+        [
+          1,
+          649
+        ]
+      ],
+      "positive_rate": 0.7246
+    },
+    "classifier_test_calibrated_top20": {
+      "threshold": 0.8506,
+      "accuracy": 0.4225,
+      "roc_auc": 0.7063,
+      "pr_auc": 0.8566,
+      "brier_score": 0.1802,
+      "precision": 0.9231,
+      "recall": 0.2215,
+      "specificity": 0.9514,
+      "f1": 0.3573,
+      "flagged_count": 156,
+      "flagged_rate": 0.1739,
+      "confusion_matrix": [
+        [
+          235,
+          12
+        ],
+        [
+          506,
+          144
+        ]
+      ],
+      "positive_rate": 0.7246
+    },
+    "calibration_diagnostics": {
+      "ece": 0.019,
+      "bins": [
+        {
+          "range": "0.0-0.2",
+          "count": 0,
+          "mean_pred": null,
+          "obs_rate": null
+        },
+        {
+          "range": "0.2-0.4",
+          "count": 0,
+          "mean_pred": null,
+          "obs_rate": null
+        },
+        {
+          "range": "0.4-0.6",
+          "count": 128,
+          "mean_pred": 0.5523,
+          "obs_rate": 0.4766
+        },
+        {
+          "range": "0.6-0.8",
+          "count": 512,
+          "mean_pred": 0.7037,
+          "obs_rate": 0.7051
+        },
+        {
+          "range": "0.8-1.0",
+          "count": 257,
+          "mean_pred": 0.8612,
+          "obs_rate": 0.8872
+        }
+      ]
+    },
+    "top_k_operational": {
+      "top_10pct": {
+        "review_count": 90,
+        "score_cutoff": 0.8798,
+        "late_captured": 85,
+        "precision_at_k": 0.9444,
+        "recall_at_k": 0.1308,
+        "lift_at_k": 1.303
+      },
+      "top_20pct": {
+        "review_count": 179,
+        "score_cutoff": 0.8361,
+        "late_captured": 162,
+        "precision_at_k": 0.905,
+        "recall_at_k": 0.2492,
+        "lift_at_k": 1.249
+      },
+      "top_30pct": {
+        "review_count": 269,
+        "score_cutoff": 0.7931,
+        "late_captured": 236,
+        "precision_at_k": 0.8773,
+        "recall_at_k": 0.3631,
+        "lift_at_k": 1.211
+      }
+    },
+    "classifier_test_cold_start_slice": {
+      "count": 21,
+      "threshold": 0.7,
+      "accuracy": 0.7619,
+      "roc_auc": 0.6667,
+      "pr_auc": 0.843,
+      "brier_score": 0.195,
+      "precision": 0.75,
+      "recall": 1.0,
+      "specificity": 0.1667,
+      "f1": 0.8571,
+      "flagged_count": 20,
+      "flagged_rate": 0.9524,
+      "confusion_matrix": [
+        [
+          1,
+          5
+        ],
+        [
+          0,
+          15
+        ]
+      ],
+      "positive_rate": 0.7143
+    },
+    "regressor_validation_comparison": {
+      "linear_regression": {
+        "mae": 11.85,
+        "rmse": 15.659,
+        "median_ae": 9.441
+      },
+      "random_forest_reg": {
+        "mae": 11.73,
+        "rmse": 15.683,
+        "median_ae": 9.037
+      },
+      "xgboost_reg": {
+        "mae": 11.84,
+        "rmse": 15.934,
+        "median_ae": 8.637
+      }
+    },
+    "regressor_test": {
+      "mae": 10.859,
+      "rmse": 13.918,
+      "median_ae": 8.632,
+      "p10_p90_interval_coverage_raw": 0.7759,
+      "p10_p90_interval_coverage": 0.8149,
+      "cqr_interval_pad_days": 1.526
+    },
+    "regressor_test_slices": {
+      "by_history": {
+        "cold_start_lt_3": {
+          "count": 21,
+          "mae": 10.828,
+          "rmse": 12.749,
+          "median_ae": 11.946,
+          "p10_p90_coverage": 0.8571
+        },
+        "moderate_3_to_5": {
+          "count": 28,
+          "mae": 13.419,
+          "rmse": 17.343,
+          "median_ae": 8.497,
+          "p10_p90_coverage": 0.7857
+        },
+        "established_ge_6": {
+          "count": 848,
+          "mae": 10.775,
+          "rmse": 13.818,
+          "median_ae": 8.528,
+          "p10_p90_coverage": 0.8149
+        }
+      },
+      "by_invoice_size": {
+        "small_le_p33": {
+          "count": 296,
+          "mae": 10.577,
+          "rmse": 13.591,
+          "median_ae": 8.241,
+          "p10_p90_coverage": 0.8108
+        },
+        "medium_p33_p67": {
+          "count": 305,
+          "mae": 10.594,
+          "rmse": 13.474,
+          "median_ae": 8.425,
+          "p10_p90_coverage": 0.8295
+        },
+        "large_gt_p67": {
+          "count": 296,
+          "mae": 11.413,
+          "rmse": 14.67,
+          "median_ae": 9.034,
+          "p10_p90_coverage": 0.8041
+        }
+      },
+      "by_credit_terms": {
+        "short_le_30d": {
+          "count": 476,
+          "mae": 11.468,
+          "rmse": 14.483,
+          "median_ae": 9.287,
+          "p10_p90_coverage": 0.792
+        },
+        "standard_31_45d": {
+          "count": 200,
+          "mae": 10.124,
+          "rmse": 13.636,
+          "median_ae": 7.283,
+          "p10_p90_coverage": 0.83
+        },
+        "extended_gt_45d": {
+          "count": 221,
+          "mae": 10.212,
+          "rmse": 12.889,
+          "median_ae": 8.087,
+          "p10_p90_coverage": 0.8507
+        }
+      }
+    }
+  },
+  "artifact_dir": "ml/models/predictiq-v2-synthetic",
+  "artifact_sha256": "fb8252c02a81fc0394ca5cc2091612111ec31fda46069e9b5aed003737c63f1d",
+  "feature_schema_version": "2.0",
+  "trusted_source": "synthetic_indian_msme_v2_seed42",
+  "provisioning_note": "Reproducible pre-trained synthetic artifact packaged for cross-platform deployment (Render/Linux + local)."
+}

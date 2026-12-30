@@ -55,6 +55,7 @@ datasets/benchmark/raw/*
 ml/artifacts/*
 !ml/artifacts/.gitkeep
 *.joblib
+!ml/models/predictiq-v2-synthetic/model_bundle.joblib
 *.pkl
 *.model
 

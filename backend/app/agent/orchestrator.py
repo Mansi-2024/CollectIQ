@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.agent.guardrails import detect_prompt_injection
+from app.agent.guardrails import detect_prompt_injection, validate_and_ground_extraction
 from app.agent.providers.base import LLMNotConfiguredError, LLMProvider, get_llm_provider
 from app.agent.schemas.extraction import MessageAnalysisSchema
 from app.agent.tools.registry import ExecutionContext, ToolRegistry, ToolSpec
@@ -559,16 +559,40 @@ def analyze_message_with_provider(
             "queued_approvals": [],
         }
 
+    invoice_outstanding: Decimal | None = None
+    if invoice_id is not None:
+        inv_bal = db.execute(
+            select(Invoice.outstanding_amount).where(
+                Invoice.id == invoice_id,
+                Invoice.organization_id == organization_id,
+            )
+        ).scalar_one_or_none()
+        if inv_bal is not None:
+            invoice_outstanding = to_money(inv_bal)
+
+    analysis, grounding_report = validate_and_ground_extraction(
+        analysis,
+        message.raw_text,
+        invoice_outstanding=invoice_outstanding,
+    )
+
     message.language = analysis.language
     message.ai_analysis_status = "analyzed"
     message.ai_provider = resp.provider_name
     message.ai_model = resp.model_name
-    message.extraction_json = analysis.model_dump(mode="json")
+    extraction_payload = analysis.model_dump(mode="json")
+    extraction_payload["grounding_validation"] = grounding_report
+    message.extraction_json = extraction_payload
 
     queued_approval_ids: list[str] = []
     # Every extracted state-changing item routes strictly to Approval Centre!
     if customer_id is not None:
         for p in analysis.promises:
+            amt_label = (
+                f"₹{p.amount:.2f}"
+                if p.amount is not None
+                else "amount unspecified (awaiting confirmation)"
+            )
             appr = create_approval_request(
                 db,
                 organization_id=organization_id,
@@ -580,6 +604,8 @@ def analyze_message_with_provider(
                 payload={
                     "message_id": str(message.id),
                     "promised_amount": f"{p.amount:.2f}" if p.amount is not None else None,
+                    "amount_source": p.amount_source,
+                    "calculated_balance_note": p.calculated_balance_note,
                     "expected_payment_date": p.resolved_date.isoformat()
                     if p.resolved_date
                     else None,
@@ -587,11 +613,10 @@ def analyze_message_with_provider(
                     "is_partial": p.is_partial,
                     "is_conditional": p.is_conditional,
                     "extraction_confidence": p.confidence,
-                    "supporting_text": message.raw_text[:500],
+                    "supporting_text": p.supporting_text or message.raw_text[:500],
                 },
                 explanation=(
-                    f"Proposed payment commitment ({p.amount or 'amount unclear'}) "
-                    f"from {analysis.language} message."
+                    f"Proposed payment commitment ({amt_label}) from {analysis.language} message."
                 ),
                 ai_rationale=analysis.recommended_next_action,
                 risk_level="medium" if p.requires_human_review else "low",
@@ -644,6 +669,7 @@ def analyze_message_with_provider(
         "ai_status": "analyzed",
         "provider": resp.provider_name,
         "model": resp.model_name,
-        "analysis": analysis.model_dump(mode="json"),
+        "analysis": extraction_payload,
+        "grounding_validation": grounding_report,
         "queued_approvals": queued_approval_ids,
     }

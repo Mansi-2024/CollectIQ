@@ -287,28 +287,29 @@ def list_unified_actions(
     )
     if rescue["shortfalls"]:
         sf = rescue["shortfalls"][0]
+        deadline_iso = sf.get("first_shortfall_date") or sf["deadline_date"]
         items.append(
             {
                 "id": f"shortfall:{sf['week']}",
                 "action_type": "cash_shortage",
-                "source_engine": "CashIQ",
+                "source_engine": "Cash Flow",
                 "priority": "critical",
                 "customer_id": None,
-                "customer_name": "Treasury / Cash Position",
+                "customer_name": "Upcoming cash shortage",
                 "invoice_id": None,
                 "invoice_number": None,
                 "amount": sf["shortfall_amount"],
                 "reason": (
-                    f"Projected cash shortage in {sf['label']} "
-                    f"(shortfall ₹{sf['shortfall_amount']})."
+                    f"Projected cash shortage starting {deadline_iso} "
+                    f"(arrange ₹{sf['shortfall_amount']})."
                 ),
                 "recommended_next_step": (
-                    "Open Manage cash shortfall to review prioritized collections."
+                    "Open Collection Planner to plan targeted follow-ups before the deadline."
                 ),
-                "due_date": sf["deadline_date"],
+                "due_date": deadline_iso,
                 "status": "open",
                 "requires_approval": True,
-                "target_route": "/cashiq",
+                "target_route": "/cashiq?tab=planner",
             }
         )
 

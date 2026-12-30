@@ -23,29 +23,34 @@ type ContactValues = z.infer<typeof contactSchema>;
 
 const ENGINES = [
   {
-    name: "PredictIQ",
-    tag: "Risk Scoring",
-    desc: "Identify invoices likely to be paid late using calibrated, leak-free temporal ML models with delay ranges.",
+    name: "Import existing invoices",
+    tag: "Step 1",
+    desc: "Upload TallyPrime, Zoho Books, Excel, CSV, or PDF invoices in minutes without double entry.",
   },
   {
-    name: "CustomerIQ",
-    tag: "Behaviour Drift",
-    desc: "Track customer payment timing trends and surface early drift alerts backed by settled invoice history.",
+    name: "Identify payment delays",
+    tag: "Step 2",
+    desc: "See which upcoming bills may arrive late using historical customer payment patterns and clear delay ranges.",
   },
   {
-    name: "AgentIQ",
-    tag: "Multilingual AI",
-    desc: "Interpret English, Hindi, Marathi, and Hinglish customer replies to detect commitments and disputes—always gated by human approval.",
+    name: "Understand customer replies",
+    tag: "Step 3",
+    desc: "Read English, Hindi, Marathi, and Hinglish messages to spot payment promises and invoice issues—always reviewed before action.",
   },
   {
-    name: "RecoverIQ",
-    tag: "Smart Recovery",
-    desc: "Issue test/activated Razorpay Payment Links and reconcile balances strictly from signature-verified webhooks.",
+    name: "Plan collections",
+    tag: "Step 4",
+    desc: "Set a cash target by a deadline and get a clear list of customers to follow up with first.",
   },
   {
-    name: "CashIQ",
-    tag: "Cash Forecasting",
-    desc: "Model probability-weighted expected receipts against salaries, rent, suppliers, and EMI obligations.",
+    name: "Track received payments",
+    tag: "Step 5",
+    desc: "Match bank receipts and partial payments against open bills with a complete audit trail.",
+  },
+  {
+    name: "Protect upcoming expenses",
+    tag: "Step 6",
+    desc: "Compare expected collections against salaries, rent, suppliers, and loan payments before a shortage hits.",
   },
 ];
 
@@ -175,61 +180,74 @@ export function PublicHomePage() {
         <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-6 py-16 lg:grid-cols-12 lg:py-20">
           <div className="lg:col-span-7">
             <span className="inline-flex rounded border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-1 text-xs font-semibold text-[#2563EB]">
-              Predictive Receivables Intelligence for Indian MSMEs
+              Receivables &amp; Cash Flow for Indian MSMEs
             </span>
             <h1 className="mt-5 font-heading text-4xl font-extrabold tracking-tight text-[#0F172A] sm:text-5xl">
-              Get paid on time. Know what is coming. Collect smarter.
+              Know who will pay late before it affects your business.
             </h1>
             <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#475569]">
-              CollectIQ helps Indian manufacturers, wholesalers, and B2B suppliers predict payment
-              delays, review multilingual customer commitments and disputes, and protect cash flow
-              through human-approved collections workflows.
+              Import your existing invoices, understand customer payment commitments and plan
+              collections before salaries and supplier bills are due.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link
-                to="/register"
+                to="/login"
                 className="inline-flex items-center gap-2 rounded-md bg-[#2563EB] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#1D4ED8]"
               >
-                Get Started
+                Explore the demo
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
-              <a
-                href="#platform"
+              <Link
+                to="/register"
                 className="inline-flex items-center rounded-md border border-[#CBD5E1] bg-white px-5 py-3 text-sm font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
               >
-                Explore the Platform
-              </a>
+                Create a workspace
+              </Link>
             </div>
+            <p className="mt-3 text-xs text-[#64748B]">
+              Demo access is available inside authenticated, authorized workspaces using sample
+              data.
+            </p>
           </div>
 
-          {/* Crisp Product Workflow Summary Panel (no fake numbers or metrics) */}
+          {/* Illustrative Product Preview (explicitly labelled sample) */}
           <div className="lg:col-span-5">
-            <div className="rounded-lg border border-[#E2E8F0] bg-white p-6 shadow-subtle">
-              <p className="text-[11px] font-semibold tracking-wider text-[#2563EB] uppercase">
-                Supported Workflow
-              </p>
-              <ol className="mt-4 space-y-3 text-xs">
+            <div className="rounded-lg border border-[#E2E8F0] bg-white p-5 shadow-subtle">
+              <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
+                <p className="text-xs font-semibold text-[#0F172A]">Sample workspace preview</p>
+                <span className="rounded border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5 text-[10px] font-semibold text-[#1D4ED8]">
+                  Illustrative data
+                </span>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2.5 text-xs">
+                <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                  <p className="text-[11px] text-[#64748B]">Outstanding invoices</p>
+                  <p className="tabular-nums mt-0.5 font-heading text-base font-bold text-[#0F172A]">
+                    ₹18,50,000
+                  </p>
+                </div>
+                <div className="rounded-md border border-[#FECACA] bg-[#FEF2F2] p-3">
+                  <p className="text-[11px] text-[#991B1B]">Upcoming expense gap</p>
+                  <p className="tabular-nums mt-0.5 font-heading text-base font-bold text-[#B91C1C]">
+                    ₹2,20,000
+                  </p>
+                </div>
+              </div>
+              <ul className="mt-3 divide-y divide-[#F1F5F9] text-xs">
                 {[
-                  ["Import", "TallyPrime, Zoho Books, CSV, XLSX, or digital PDF"],
-                  ["Predict", "Chronological risk & delay quantiles via PredictIQ"],
-                  ["Understand", "English / Hindi / Marathi / Hinglish reply extraction"],
-                  ["Approve", "Backend-enforced SHA-256 human permission queue"],
-                  ["Reconcile", "Signature-verified Razorpay webhooks & CashIQ update"],
-                ].map(([step, desc], i) => (
-                  <li
-                    key={step}
-                    className="flex items-start gap-3 border-b border-[#F1F5F9] pb-3 last:border-b-0 last:pb-0"
-                  >
-                    <span className="tabular-nums flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[#EFF6FF] font-mono text-[10px] font-semibold text-[#2563EB]">
-                      {i + 1}
-                    </span>
+                  ["Apex Auto Components", "18d overdue · Issue logged", "₹1,50,000"],
+                  ["Bharat Precision Works", "Payment promised Friday", "₹85,000"],
+                  ["Kaveri Industrial Supply", "Recommended follow-up", "₹70,000"],
+                ].map(([cust, statusText, amt]) => (
+                  <li key={cust} className="flex items-center justify-between py-2.5">
                     <div>
-                      <p className="font-semibold text-[#0F172A]">{step}</p>
-                      <p className="text-[#64748B]">{desc}</p>
+                      <p className="font-semibold text-[#0F172A]">{cust}</p>
+                      <p className="text-[11px] text-[#64748B]">{statusText}</p>
                     </div>
+                    <span className="tabular-nums font-semibold text-[#0F172A]">{amt}</span>
                   </li>
                 ))}
-              </ol>
+              </ul>
             </div>
           </div>
         </div>
@@ -239,7 +257,7 @@ export function PublicHomePage() {
       <section id="platform" className="mx-auto max-w-6xl px-6 py-16">
         <div className="max-w-2xl">
           <h2 className="font-heading text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
-            Five connected engines built around your ledger
+            Built around the everyday cash cycle of your business
           </h2>
           <p className="mt-2 text-sm text-[#64748B]">
             Import your existing TallyPrime, Zoho Books, CSV, Excel, or digital PDF records—no
@@ -274,33 +292,33 @@ export function PublicHomePage() {
             {[
               [
                 "01",
-                "Connect accounting data",
+                "Import existing invoices",
                 "Upload TallyPrime, Zoho Books, CSV/XLSX, or digital PDF invoices.",
               ],
               [
                 "02",
-                "Detect payment risk",
-                "PredictIQ scores open invoices with chronological, leak-free models.",
+                "Identify payment delays",
+                "See which upcoming bills may arrive late based on customer history.",
               ],
               [
                 "03",
-                "Understand customer messages",
-                "AgentIQ surfaces Hinglish, Hindi, Marathi, and English promises and disputes.",
+                "Understand customer replies",
+                "Review Hinglish, Hindi, Marathi, and English promises and invoice issues.",
               ],
               [
                 "04",
-                "Approve every action",
-                "Nothing persistent executes without explicit review inside the Approval Centre.",
+                "Plan collections & approve",
+                "Build a collection goal plan and approve every follow-up before anything goes out.",
               ],
               [
                 "05",
-                "Collect via payment links",
-                "RecoverIQ issues links in test or activated merchant mode.",
+                "Share payment options",
+                "Create payment links in test or activated account mode.",
               ],
               [
                 "06",
-                "Verify & update forecasts",
-                "Verified webhooks update the ledger and recalculate CashIQ automatically.",
+                "Match receipts & update cash flow",
+                "Verified payments update open balances and upcoming cash outlook automatically.",
               ],
             ].map(([num, title, desc]) => (
               <div key={num} className="rounded-lg border border-[#1E293B] bg-[#1E293B]/45 p-5">
@@ -334,10 +352,10 @@ export function PublicHomePage() {
                   What&apos;s included in early access
                 </p>
                 <ul className="mt-3 space-y-2 text-xs text-[#1E3A8A]">
-                  <li>• Full five-engine workspace (isolated tenant)</li>
-                  <li>• Tally/Zoho/CSV/XLSX/digital PDF imports</li>
-                  <li>• Human-gated AgentIQ & Approval Centre</li>
-                  <li>• Sandbox payment-link & webhook reconciliation testing</li>
+                  <li>• Private workspace for your business team</li>
+                  <li>• Tally, Zoho, CSV, Excel, and digital PDF imports</li>
+                  <li>• Human-reviewed customer replies and follow-ups</li>
+                  <li>• Goal-based collection planning &amp; cash flow outlook</li>
                 </ul>
                 <a
                   href="#contact"
@@ -365,12 +383,12 @@ export function PublicHomePage() {
           </h2>
           <ul className="mt-6 grid grid-cols-1 gap-4 text-sm text-[#334155] sm:grid-cols-2 lg:grid-cols-3">
             {[
-              "Organization-level multi-tenant isolation",
-              "NUMERIC(14,2) Decimal-only accounting invariants",
-              "Mandatory human approval before side effects",
-              "Immutable audit trail across ledger & agent actions",
-              "Backend-only payment & LLM secrets never sent to browsers",
-              "HMAC signature-verified, idempotent webhooks",
+              "Strict separation between business workspaces",
+              "Exact rupee-and-paisa accounting calculations",
+              "Mandatory human approval before any follow-up action",
+              "Complete activity log for invoices, payments, and reviews",
+              "Sensitive account credentials stay protected on the server",
+              "Verified payment updates prevent duplicate entries",
             ].map((item) => (
               <li
                 key={item}

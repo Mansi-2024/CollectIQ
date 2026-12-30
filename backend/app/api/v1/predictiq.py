@@ -100,6 +100,40 @@ def get_evaluations_route(
     }
 
 
+@router.post("/initialize")
+def initialize_predictions_route(
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Idempotently register the verified bundled model and score missing eligible invoices.
+
+    Safe to call from Dashboard/Cash Flow without mutating financial ledger rows.
+    """
+    try:
+        res = ensure_model_and_scores_for_org(
+            db,
+            organization_id=ctx.organization_id,
+            actor_id=ctx.user_id,
+            timezone_name=ctx.organization.timezone,
+            score_missing_only=True,
+        )
+        return {
+            **res,
+            "availability": get_model_availability_status(db, organization_id=ctx.organization_id),
+        }
+    except Exception:
+        return {
+            "status": "unavailable",
+            "model_version": None,
+            "registered_new": False,
+            "scored_count": 0,
+            "availability": {
+                "status": "historical_fallback",
+                "message": "Payment estimates are temporarily unavailable; using past averages.",
+            },
+        }
+
+
 @router.post("/score")
 def score_open_invoices_route(
     ctx: AuthContext = Depends(require_roles(*WRITE_ROLES)),
@@ -198,10 +232,50 @@ def list_latest_risk_route(
 
     import math
 
+    from app.models.agent_recovery import Dispute, PaymentCommitment
     from app.models.intelligence import RiskPrediction
     from app.models.receivables import Customer, Invoice
 
     today = business_today(ctx.organization.timezone)
+    # Pre-fetch active disputes & latest promises in 2 queries (zero N+1!)
+    dispute_by_inv: dict[UUID, str] = {}
+    for d_inv_id, d_cat in db.execute(
+        select(Dispute.invoice_id, Dispute.category).where(
+            Dispute.organization_id == ctx.organization_id,
+            Dispute.invoice_id.is_not(None),
+            Dispute.status.in_(["open", "under_investigation", "waiting_for_customer"]),
+        )
+    ).all():
+        if d_inv_id is not None and d_inv_id not in dispute_by_inv:
+            dispute_by_inv[d_inv_id] = str(d_cat)
+
+    promise_by_inv: dict[UUID, dict[str, Any]] = {}
+    for pm in (
+        db.execute(
+            select(PaymentCommitment)
+            .where(
+                PaymentCommitment.organization_id == ctx.organization_id,
+                PaymentCommitment.invoice_id.is_not(None),
+                PaymentCommitment.status.in_(
+                    ["confirmed", "pending", "broken", "partially_fulfilled"]
+                ),
+            )
+            .order_by(PaymentCommitment.created_at.desc())
+        )
+        .scalars()
+        .all()
+    ):
+        if pm.invoice_id is not None and pm.invoice_id not in promise_by_inv:
+            promise_by_inv[pm.invoice_id] = {
+                "status": pm.status,
+                "promised_amount": f"{pm.promised_amount:.2f}"
+                if pm.promised_amount is not None
+                else None,
+                "expected_payment_date": pm.expected_payment_date.isoformat()
+                if pm.expected_payment_date
+                else None,
+            }
+
     rows = db.execute(
         select(RiskPrediction, Invoice, Customer.display_name)
         .join(Invoice, Invoice.id == RiskPrediction.invoice_id)
@@ -223,6 +297,19 @@ def list_latest_risk_route(
         bal_f = max(0.0, float(inv.outstanding_amount))
         dpd = max(0, (today - inv.due_date).days)
         is_overdue = dpd > 0
+        active_dispute_cat = dispute_by_inv.get(inv.id)
+        latest_promise = promise_by_inv.get(inv.id)
+        if active_dispute_cat:
+            rec_action = "Resolve payment issue first (reminders paused)"
+        elif latest_promise and latest_promise["status"] == "broken":
+            rec_action = "Follow up on missed payment promise"
+        elif is_overdue:
+            rec_action = "Schedule payment follow-up or offer partial plan"
+        elif rp.risk_tier == "high":
+            rec_action = "Send polite reminder before due date"
+        else:
+            rec_action = "Monitor on regular schedule"
+
         # Transparent operational priority: calibrated late_probability * log-scaled exposure
         priority_score = round(float(rp.late_probability) * math.log1p(bal_f), 4)
         latest_by_inv[inv.id] = {
@@ -236,15 +323,18 @@ def list_latest_risk_route(
             "prediction_scope": (
                 "overdue_remaining_delay" if is_overdue else "pre_due_late_risk"
             ),
+            "active_dispute_category": active_dispute_cat,
+            "latest_promise": latest_promise,
+            "recommended_action": rec_action,
             "eligibility_note": (
-                f"Already {dpd} day(s) overdue. Showing observed overdue status with "
-                "estimated payment timing range rather than future late risk."
+                f"Already {dpd} day(s) overdue. Showing observed overdue status; "
+                "the original pre-due delay estimate is kept for historical reference only."
                 if is_overdue
                 else (
-                    "Limited customer payment history (<3 paid invoices); estimate uses "
-                    "wider timing range."
+                    "More payment history needed (<3 paid invoices); estimate uses "
+                    "a wider timing range."
                     if rp.insufficient_history
-                    else "Eligible upcoming invoice scored from prior settled history."
+                    else "Upcoming invoice scored from prior settled history."
                 )
             ),
             "outstanding_amount": f"{inv.outstanding_amount:.2f}",
@@ -275,6 +365,7 @@ def list_latest_risk_route(
         item["priority_rank"] = rank
     sliced = all_items[:review_capacity] if review_capacity else all_items
 
+    upcoming_items = [i for i in all_items if not i["is_already_overdue"]]
     return {
         "has_active_model": True,
         "availability": avail,
@@ -283,14 +374,15 @@ def list_latest_risk_route(
         "total_scored": len(all_items),
         "review_capacity": review_capacity,
         "sort_by": sort_by,
-        "high_risk_count": sum(1 for i in all_items if i["risk_tier"] == "high"),
-        "medium_risk_count": sum(1 for i in all_items if i["risk_tier"] == "medium"),
-        "low_risk_count": sum(1 for i in all_items if i["risk_tier"] == "low"),
+        "high_risk_count": sum(1 for i in upcoming_items if i["risk_tier"] == "high"),
+        "medium_risk_count": sum(1 for i in upcoming_items if i["risk_tier"] == "medium"),
+        "low_risk_count": sum(1 for i in upcoming_items if i["risk_tier"] == "low"),
+        "total_high_risk_count": sum(1 for i in all_items if i["risk_tier"] == "high"),
         "already_overdue_count": sum(1 for i in all_items if i["is_already_overdue"]),
         "insufficient_history_count": sum(1 for i in all_items if i["insufficient_history"]),
         "eventual_recovery_note": (
-            "Late-payment probability estimates timing risk only — "
-            "not eventual recovery probability."
+            "Late-payment risk applies to upcoming invoices only. Already-overdue bills show "
+            "observed days overdue, open issues, and active promises."
         ),
         "items": sliced,
     }

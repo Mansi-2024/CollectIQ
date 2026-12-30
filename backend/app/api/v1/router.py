@@ -14,6 +14,7 @@ from app.api.v1.overview import router as overview_router
 from app.api.v1.payments import router as payments_router
 from app.api.v1.phase4 import router as phase4_router
 from app.api.v1.phase5 import router as phase5_router
+from app.api.v1.planner import router as planner_router
 from app.api.v1.predictiq import router as predictiq_router
 from app.api.v1.recoveriq import router as recoveriq_router
 from app.core.config import get_settings
@@ -49,4 +50,5 @@ router.include_router(agentiq_router)
 router.include_router(operations_router)
 router.include_router(recoveriq_router)
 router.include_router(phase4_router)
+router.include_router(planner_router)
 router.include_router(demo_router)

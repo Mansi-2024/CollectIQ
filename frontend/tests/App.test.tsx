@@ -28,11 +28,11 @@ describe("CollectIQ authenticated workspace shell", () => {
   it("renders public CollectIQ marketing homepage when unauthenticated", () => {
     renderApp();
     expect(
-      screen.getByText(/Get paid on time\. Know what is coming\. Collect smarter\./i),
+      screen.getByText(/Know who will pay late before it affects your business\./i),
     ).toBeInTheDocument();
-    expect(screen.getByText("PredictIQ")).toBeInTheDocument();
-    expect(screen.getByText("AgentIQ")).toBeInTheDocument();
-    expect(screen.getByText("RecoverIQ")).toBeInTheDocument();
+    expect(screen.getAllByText("Import existing invoices").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("Understand customer replies").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Plan collections")).toBeInTheDocument();
   });
 
   it("keeps a session on transport failure and clears it on confirmed expiry", async () => {

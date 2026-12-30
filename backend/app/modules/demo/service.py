@@ -342,7 +342,20 @@ def _delete_demo_org_data_atomic(db: Session, org_id: UUID) -> None:
             status_code=403,
         )
 
+    from app.models.collection_planner import (
+        CollectionGoal,
+        CollectionGoalAllocation,
+        CollectionPlan,
+        CollectionPlanItem,
+        CollectionPlanRevision,
+    )
+
     models_to_delete: list[Any] = [
+        CollectionPlanRevision,
+        CollectionGoalAllocation,
+        CollectionPlanItem,
+        CollectionPlan,
+        CollectionGoal,
         AgentToolCall,
         AgentRun,
         WebhookEvent,
@@ -572,7 +585,7 @@ def _build_demo_workspace_records(
                 outstanding_amount=ZERO,
                 status=InvoiceStatus.PAID.value,
                 source="demo_seed",
-                notes="[SYNTHETIC DEMO]",
+                notes="",
                 created_by_user_id=owner_user.id,
             )
             db.add(inv)
@@ -608,7 +621,7 @@ def _build_demo_workspace_records(
                     reference_number=utr,
                     status=PaymentStatus.RECORDED.value,
                     idempotency_key=f"demo:{DEMO_KEY}:{utr}",
-                    notes="[SYNTHETIC DEMO]",
+                    notes="",
                     recorded_by_user_id=owner_user.id,
                 )
                 db.add(pay)
@@ -797,7 +810,7 @@ def _build_demo_workspace_records(
                 due_date=today + timedelta(days=day_offset),
                 recurrence=recurrence,
                 status="planned",
-                notes="[SYNTHETIC DEMO]",
+                notes="",
                 created_by_user_id=owner_user.id,
             )
         )
@@ -1190,7 +1203,7 @@ def _build_demo_workspace_records(
                 ),
             }
             explanation = (
-                f"[DEMO FIXTURE] Review email draft for {cust.display_name} ({inv.invoice_number})."
+                f"Review email draft for {cust.display_name} ({inv.invoice_number})."
             )
         elif a_type == "create_collection_task":
             payload = {
@@ -1199,7 +1212,7 @@ def _build_demo_workspace_records(
                 "priority": "high",
                 "scheduled_for": (today + timedelta(days=1)).isoformat(),
             }
-            explanation = f"[DEMO FIXTURE] Queue follow-up task for {cust.display_name}."
+            explanation = f"Schedule follow-up for {cust.display_name}."
         else:
             payload = {
                 "promised_amount": f"{to_money(inv.outstanding_amount * Decimal('0.50')):.2f}",
@@ -1208,7 +1221,7 @@ def _build_demo_workspace_records(
                 "supporting_text": "[SYNTHETIC DEMO] Historical manual promise draft for approval.",
             }
             explanation = (
-                f"[DEMO FIXTURE] Review partial payment commitment for {cust.display_name}."
+                f"Review partial payment commitment for {cust.display_name}."
             )
 
         db.add(
@@ -1276,6 +1289,43 @@ def _build_demo_workspace_records(
         scenario="expected",
         timezone_name=org.timezone,
     )
+
+    # 12. Ensure one optional sample Collection Goal linked to the upcoming salary obligation
+    try:
+        from app.models.collection_planner import CollectionGoal
+        from app.modules.planner.service import create_collection_goal
+
+        existing_goal = db.execute(
+            select(CollectionGoal.id).where(CollectionGoal.organization_id == org.id).limit(1)
+        ).scalar_one_or_none()
+        if existing_goal is None:
+            salary_obl = db.execute(
+                select(CashflowObligation)
+                .where(
+                    CashflowObligation.organization_id == org.id,
+                    CashflowObligation.category == "salaries",
+                )
+                .order_by(CashflowObligation.due_date.asc())
+                .limit(1)
+            ).scalar_one_or_none()
+            if salary_obl is not None and salary_obl.due_date >= today:
+                create_collection_goal(
+                    db,
+                    organization_id=org.id,
+                    actor_id=owner_user.id,
+                    name="Upcoming Staff Payroll",
+                    purpose="employee_salaries",
+                    target_amount=salary_obl.amount,
+                    deadline=salary_obl.due_date,
+                    opening_cash_source="organization",
+                    linked_obligation_id=salary_obl.id,
+                    strategy="balanced",
+                    notes="Sample planning goal linked to the existing salary expense.",
+                    timezone_name=org.timezone,
+                    request_id=request_id,
+                )
+    except Exception:
+        pass
 
     # Compute exact summary strictly from database queries
     summary = collect_demo_summary(
@@ -1370,7 +1420,23 @@ def provision_demo_workspace(
     """Idempotently create (or optionally reset) the authorized user's isolated demo workspace."""
     existing = find_user_demo_org(db, owner_user.id)
     if existing is not None and not reset:
-        return existing, False, collect_demo_summary(db, organization_id=existing.id)
+        # Ensure missing predictions are initialized idempotently on reopen (non-destructive)
+        init_res = ensure_model_and_scores_for_org(
+            db,
+            organization_id=existing.id,
+            actor_id=owner_user.id,
+            timezone_name="Asia/Kolkata",
+            score_missing_only=True,
+        )
+        return (
+            existing,
+            False,
+            collect_demo_summary(
+                db,
+                organization_id=existing.id,
+                predictiq_status=str(init_res.get("status", "existing")),
+            ),
+        )
 
     try:
         if existing is not None and reset:

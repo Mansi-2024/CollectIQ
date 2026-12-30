@@ -150,6 +150,8 @@ def compute_cashflow_projection(
             week_shortfall = None
 
         # Optional daily walk inside the week (inflows credited before same-day outflows)
+        week_first_shortfall_date: date | None = None
+        week_first_shortfall_amt = ZERO
         week_intraweek_shortfall = ZERO
         week_intraweek_date: date | None = None
         if has_daily:
@@ -169,6 +171,9 @@ def compute_cashflow_projection(
                         daily_peak_shortfall = day_gap
                     if day_gap > ZERO and daily_first_shortfall_date is None:
                         daily_first_shortfall_date = day
+                    if day_gap > ZERO and week_first_shortfall_date is None:
+                        week_first_shortfall_date = day
+                        week_first_shortfall_amt = day_gap
                     if day_gap > week_intraweek_shortfall:
                         week_intraweek_shortfall = day_gap
                         week_intraweek_date = day
@@ -199,45 +204,91 @@ def compute_cashflow_projection(
             intraweek_shortfall_detected = True
 
         # Strictly separate shortfall warnings from informational movement warnings!
+        # Actionable deadline NEVER falls after the earliest cash requirement in that week.
         if is_closing_shortfall and running_balance is not None and week_shortfall is not None:
+            actionable_deadline = week_first_shortfall_date or period.week_end
+            actionable_amount = (
+                max(week_shortfall, week_intraweek_shortfall)
+                if (has_daily and week_intraweek_shortfall > ZERO)
+                else week_shortfall
+            )
             shortfalls.append(
                 {
                     "week": period.week,
                     "label": label,
                     "week_start": period.week_start.isoformat(),
-                    "deadline_date": period.week_end.isoformat(),
+                    "period_end_date": period.week_end.isoformat(),
+                    "first_shortfall_date": actionable_deadline.isoformat(),
+                    "deadline_date": actionable_deadline.isoformat(),
+                    "peak_shortfall_date": (
+                        (week_intraweek_date or actionable_deadline).isoformat()
+                        if has_daily
+                        else period.week_end.isoformat()
+                    ),
                     "projected_balance": f"{running_balance:.2f}",
-                    "shortfall_amount": f"{week_shortfall:.2f}",
+                    "shortfall_amount": f"{actionable_amount:.2f}",
+                    "closing_shortfall_amount": f"{week_shortfall:.2f}",
+                    "first_shortfall_amount": (
+                        f"{week_first_shortfall_amt:.2f}"
+                        if week_first_shortfall_date is not None
+                        else f"{week_shortfall:.2f}"
+                    ),
                     "obligations_due": f"{outflow:.2f}",
                     "intraweek_only": False,
                 }
             )
+            if (
+                has_daily
+                and week_intraweek_date is not None
+                and week_intraweek_date > actionable_deadline
+                and week_intraweek_shortfall > week_first_shortfall_amt
+            ):
+                warn_msg = (
+                    f"Arrange at least {format_inr(week_first_shortfall_amt)} "
+                    f"by {format_display_date(actionable_deadline)} "
+                    f"(shortage may peak at {format_inr(actionable_amount)} "
+                    f"on {format_display_date(week_intraweek_date)})."
+                )
+            else:
+                warn_msg = (
+                    f"You may need an additional {format_inr(actionable_amount)} "
+                    f"by {format_display_date(actionable_deadline)} to cover "
+                    "your upcoming expenses."
+                )
             shortfall_warnings.append(
                 {
                     "week": period.week,
                     "severity": "shortfall",
                     "week_start": period.week_start.isoformat(),
-                    "date": period.week_end.isoformat(),
+                    "period_end_date": period.week_end.isoformat(),
+                    "date": actionable_deadline.isoformat(),
+                    "peak_date": (
+                        (week_intraweek_date or actionable_deadline).isoformat()
+                        if has_daily
+                        else period.week_end.isoformat()
+                    ),
                     "net_week": f"{net_movement:.2f}",
                     "closing_balance": f"{running_balance:.2f}",
                     "cumulative_position": f"{running_balance:.2f}",
-                    "shortfall_amount": f"{week_shortfall:.2f}",
-                    "message": (
-                        f"You may need an additional {format_inr(week_shortfall)} "
-                        f"by {format_display_date(period.week_end)} to cover "
-                        "your upcoming expenses."
-                    ),
+                    "shortfall_amount": f"{actionable_amount:.2f}",
+                    "message": warn_msg,
                 }
             )
         elif is_intraweek_only and week_intraweek_date is not None:
+            actionable_deadline = week_first_shortfall_date or week_intraweek_date
             shortfalls.append(
                 {
                     "week": period.week,
                     "label": label,
                     "week_start": period.week_start.isoformat(),
-                    "deadline_date": week_intraweek_date.isoformat(),
+                    "period_end_date": period.week_end.isoformat(),
+                    "first_shortfall_date": actionable_deadline.isoformat(),
+                    "deadline_date": actionable_deadline.isoformat(),
+                    "peak_shortfall_date": week_intraweek_date.isoformat(),
                     "projected_balance": f"{(buffer_amt - week_intraweek_shortfall):.2f}",
                     "shortfall_amount": f"{week_intraweek_shortfall:.2f}",
+                    "closing_shortfall_amount": "0.00",
+                    "first_shortfall_amount": f"{week_first_shortfall_amt:.2f}",
                     "obligations_due": f"{outflow:.2f}",
                     "intraweek_only": True,
                 }
@@ -247,7 +298,9 @@ def compute_cashflow_projection(
                     "week": period.week,
                     "severity": "intraweek_shortfall",
                     "week_start": period.week_start.isoformat(),
-                    "date": week_intraweek_date.isoformat(),
+                    "period_end_date": period.week_end.isoformat(),
+                    "date": actionable_deadline.isoformat(),
+                    "peak_date": week_intraweek_date.isoformat(),
                     "net_week": f"{net_movement:.2f}",
                     "closing_balance": (
                         f"{running_balance:.2f}" if running_balance is not None else None
@@ -258,8 +311,8 @@ def compute_cashflow_projection(
                     "shortfall_amount": f"{week_intraweek_shortfall:.2f}",
                     "message": (
                         f"Temporary mid-week shortage of {format_inr(week_intraweek_shortfall)} "
-                        f"on {format_display_date(week_intraweek_date)} before later collections "
-                        f"bring Week {period.week} back positive."
+                        f"starting {format_display_date(actionable_deadline)} before later "
+                        f"collections bring Week {period.week} back positive."
                     ),
                 }
             )
@@ -373,10 +426,22 @@ def compute_cashflow_projection(
         "minimum_balance_date": (
             effective_min_date.isoformat() if effective_min_date is not None else None
         ),
+        "peak_shortfall_date": (
+            effective_min_date.isoformat()
+            if (
+                effective_peak_shortfall is not None
+                and effective_peak_shortfall > ZERO
+                and effective_min_date is not None
+            )
+            else None
+        ),
         "peak_shortfall_amount": (
             f"{effective_peak_shortfall:.2f}" if effective_peak_shortfall is not None else None
         ),
         "first_shortfall_date": (
+            effective_first_shortfall.isoformat() if effective_first_shortfall is not None else None
+        ),
+        "recommended_collection_deadline": (
             effective_first_shortfall.isoformat() if effective_first_shortfall is not None else None
         ),
         "intraweek_shortfall_detected": intraweek_shortfall_detected,

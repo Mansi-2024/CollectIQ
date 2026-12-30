@@ -596,6 +596,30 @@ def _apply_allocations(
         db.add(allocation)
         db.flush()
         recalculate_invoice_and_save(db, invoice, timezone_name=timezone_name)
+        from app.models.collection_planner import CollectionGoalAllocation
+
+        goal_allocs = (
+            db.execute(
+                select(CollectionGoalAllocation)
+                .where(
+                    CollectionGoalAllocation.organization_id == payment.organization_id,
+                    CollectionGoalAllocation.invoice_id == invoice.id,
+                    CollectionGoalAllocation.status == "active",
+                )
+                .order_by(CollectionGoalAllocation.created_at.asc())
+            )
+            .scalars()
+            .all()
+        )
+        rem_credit = alloc_amt
+        for ga in goal_allocs:
+            if rem_credit <= ZERO:
+                break
+            room = max(ZERO, to_money(ga.allocated_amount - ga.verified_received_amount))
+            take = min(room, rem_credit)
+            if take > ZERO:
+                ga.verified_received_amount = to_money(ga.verified_received_amount + take)
+                rem_credit = to_money(rem_credit - take)
 
     recalculate_payment_totals(db, payment)
 
@@ -814,12 +838,41 @@ def reverse_payment(
     )
 
     affected_invoice_ids: set[UUID] = set()
+    reversed_by_inv: dict[UUID, Decimal] = {}
     for alloc in active_allocs:
         alloc.status = AllocationStatus.REVERSED.value
         alloc.reversed_at = now
         alloc.reversal_reason = reason
         affected_invoice_ids.add(alloc.invoice_id)
+        reversed_by_inv[alloc.invoice_id] = to_money(
+            reversed_by_inv.get(alloc.invoice_id, ZERO) + to_money(alloc.allocated_amount)
+        )
     db.flush()
+
+    from app.models.collection_planner import CollectionGoalAllocation
+
+    for inv_id, rev_amt in reversed_by_inv.items():
+        goal_allocs = (
+            db.execute(
+                select(CollectionGoalAllocation)
+                .where(
+                    CollectionGoalAllocation.organization_id == organization_id,
+                    CollectionGoalAllocation.invoice_id == inv_id,
+                    CollectionGoalAllocation.status == "active",
+                )
+                .order_by(CollectionGoalAllocation.created_at.desc())
+            )
+            .scalars()
+            .all()
+        )
+        rem_rev = rev_amt
+        for ga in goal_allocs:
+            if rem_rev <= ZERO:
+                break
+            deduct = min(to_money(ga.verified_received_amount), rem_rev)
+            if deduct > ZERO:
+                ga.verified_received_amount = to_money(ga.verified_received_amount - deduct)
+                rem_rev = to_money(rem_rev - deduct)
 
     for inv_id in affected_invoice_ids:
         inv = db.execute(

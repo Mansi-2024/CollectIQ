@@ -107,18 +107,18 @@ export function AuthPage() {
 
           <dl className="mt-10 grid grid-cols-2 gap-6 border-t border-[#1E293B] pt-8 text-xs">
             <div>
-              <dt className="font-medium text-[#94A3B8]">Ledger Precision</dt>
-              <dd className="mt-1 text-sm font-semibold text-white">NUMERIC(14,2) INR</dd>
+              <dt className="font-medium text-[#94A3B8]">Import Ready</dt>
+              <dd className="mt-1 text-sm font-semibold text-white">Tally, Zoho &amp; Excel</dd>
             </div>
             <div>
-              <dt className="font-medium text-[#94A3B8]">Business Timezone</dt>
-              <dd className="mt-1 text-sm font-semibold text-white">Asia/Kolkata (IST)</dd>
+              <dt className="font-medium text-[#94A3B8]">Built for India</dt>
+              <dd className="mt-1 text-sm font-semibold text-white">INR &amp; GST Ready</dd>
             </div>
           </dl>
         </div>
 
         <p className="text-xs text-[#64748B]">
-          Tenant-isolated workspace · Role-based access control
+          Private business workspace · Role-based team access
         </p>
       </aside>
 
@@ -139,8 +139,8 @@ export function AuthPage() {
               </h2>
               <p className="mt-1 text-xs text-[#64748B]">
                 {mode === "login"
-                  ? "Access your organization's receivables ledger."
-                  : "Set up an isolated tenant for your MSME finance team."}
+                  ? "Track outstanding payments, customer replies, and cash flow."
+                  : "Set up a private workspace for your business finance team."}
               </p>
             </div>
 

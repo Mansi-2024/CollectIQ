@@ -1033,6 +1033,19 @@ def commit_import_job(
     )
     db.commit()
     db.refresh(job)
+    if invoices_created > 0:
+        try:
+            from app.modules.predictiq.service import ensure_model_and_scores_for_org
+
+            ensure_model_and_scores_for_org(
+                db,
+                organization_id=organization_id,
+                actor_id=actor_id,
+                timezone_name=timezone_name,
+                score_missing_only=True,
+            )
+        except Exception:
+            pass
     return job
 
 

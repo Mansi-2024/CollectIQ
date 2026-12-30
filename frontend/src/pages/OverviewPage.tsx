@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
   CheckCircle2,
@@ -6,7 +6,9 @@ import {
   FileSpreadsheet,
   Link2,
   MessageSquare,
+  Target,
 } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card, InsightPanel, KpiCard, SectionHeader } from "@/components/ui/Primitives";
@@ -27,7 +29,10 @@ interface ForecastSnapshot {
   projected_closing_balance?: string | null;
   projected_net_position?: string;
   peak_shortfall_amount?: string | null;
+  peak_shortfall_date?: string | null;
   first_shortfall_date?: string | null;
+  recommended_collection_deadline?: string | null;
+  prediction_init_needed?: boolean;
   liquidity_warnings?: Array<{ week: number; message: string }>;
   movement_warnings?: Array<{ week: number; message: string }>;
   weekly_forecast?: Array<{
@@ -108,6 +113,8 @@ function getDaysOverdue(dueIso: string, asOfIso: string): number {
 export function OverviewPage() {
   const { user, organization, canWrite } = useAuth();
   const orgId = organization?.id ?? "none";
+  const queryClient = useQueryClient();
+  const initializedForOrg = useRef<string | null>(null);
 
   const overviewQuery = useQuery({
     queryKey: ["overview", orgId],
@@ -132,6 +139,29 @@ export function OverviewPage() {
 
   const data = overviewQuery.data;
   const forecast = forecastQuery.data;
+
+  // Idempotent background prediction initialization (never mutates ledger; runs once per org)
+  useEffect(() => {
+    if (
+      !forecast?.prediction_init_needed ||
+      orgId === "none" ||
+      initializedForOrg.current === orgId
+    ) {
+      return;
+    }
+    initializedForOrg.current = orgId;
+    apiRequest<{ scored_count?: number }>("/api/v1/predictiq/initialize", { method: "POST" })
+      .then((res) => {
+        if ((res.scored_count ?? 0) > 0) {
+          queryClient.invalidateQueries({ queryKey: ["cashiq-forecast", orgId] });
+          queryClient.invalidateQueries({ queryKey: ["home-priorities", orgId] });
+          queryClient.invalidateQueries({ queryKey: ["predictiq-risk"] });
+        }
+      })
+      .catch(() => {
+        // Honest fallback: historical averages remain displayed
+      });
+  }, [forecast?.prediction_init_needed, orgId, queryClient]);
   const weekly = Array.isArray(forecast?.weekly_forecast) ? forecast.weekly_forecast : [];
   const expectedThisWeek = weekly[0]?.expected_inflow ?? null;
   const shortfallWarnings = Array.isArray(forecast?.liquidity_warnings)
@@ -160,15 +190,24 @@ export function OverviewPage() {
           : (organization?.name ?? "Your daily receivables and cash overview")
       }
       actions={
-        canWrite && (
+        <div className="flex flex-wrap items-center gap-2">
           <Link
-            to="/imports"
-            className="inline-flex items-center gap-1.5 rounded-md bg-[#2563EB] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1E40AF] focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:outline-none"
+            to="/cashiq?tab=planner"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-2 text-xs font-semibold text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE]"
           >
-            <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
-            Import invoices
+            <Target className="h-3.5 w-3.5" aria-hidden="true" />
+            Plan a collection goal
           </Link>
-        )
+          {canWrite && (
+            <Link
+              to="/imports"
+              className="inline-flex items-center gap-1.5 rounded-md bg-[#2563EB] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1E40AF] focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:outline-none"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
+              Import invoices
+            </Link>
+          )}
+        </div>
       }
     >
       {overviewQuery.isLoading && (
@@ -255,10 +294,10 @@ export function OverviewPage() {
               title="You may run short of cash"
               action={
                 <Link
-                  to="/cashiq"
+                  to="/cashiq?tab=planner"
                   className="inline-flex items-center gap-1 rounded-md border border-[#FECACA] bg-white px-3 py-1.5 text-xs font-medium text-[#991B1B] hover:bg-[#FEF2F2]"
                 >
-                  Manage cash shortfall
+                  Plan a collection goal
                   <ArrowRight className="h-3 w-3" aria-hidden="true" />
                 </Link>
               }
@@ -368,9 +407,9 @@ export function OverviewPage() {
                               </td>
                               <td className="tabular-nums px-3 py-3 text-right">
                                 {dpd > 0 ? (
-                                  <StatusBadge status="overdue" label={`${dpd}d late`} />
+                                  <StatusBadge status="overdue" label={`${dpd}d overdue`} />
                                 ) : (
-                                  <span className="text-[#64748B]">Action</span>
+                                  <span className="text-[#94A3B8]">—</span>
                                 )}
                               </td>
                               <td className="px-5 py-3 text-right">

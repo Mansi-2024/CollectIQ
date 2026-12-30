@@ -1,18 +1,19 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("CollectIQ Public Website, Auth, Responsive & Accessibility", () => {
-  test("public homepage renders blue-first brand, five engines, and legal links", async ({
+  test("public homepage renders blue-first brand, customer outcomes, and legal links", async ({
     page,
   }) => {
     await page.goto("/");
     await expect(
-      page.getByRole("heading", { name: /Get paid on time\. Know what is coming/i }),
+      page.getByRole("heading", { name: /Know who will pay late before it affects your business/i }),
     ).toBeVisible();
-    await expect(page.getByRole("heading", { name: "PredictIQ", exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "CustomerIQ", exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "AgentIQ", exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "RecoverIQ", exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "CashIQ", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Import existing invoices", exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Understand customer replies", exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Plan collections", exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Protect upcoming expenses", exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Explore the demo" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Create a workspace" })).toBeVisible();
 
     await page.getByRole("link", { name: "Privacy" }).click();
     await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();

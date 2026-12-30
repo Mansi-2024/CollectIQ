@@ -37,6 +37,13 @@ interface RiskItem {
   days_past_due?: number;
   is_already_overdue?: boolean;
   prediction_scope?: "pre_due_late_risk" | "overdue_remaining_delay";
+  active_dispute_category?: string | null;
+  latest_promise?: {
+    status: string;
+    promised_amount: string | null;
+    expected_payment_date: string | null;
+  } | null;
+  recommended_action?: string;
   eligibility_note?: string;
   outstanding_amount: string;
   late_probability: number;
@@ -272,24 +279,30 @@ export function PredictIQPage() {
 
         {risk?.has_active_model && (
           <>
-            <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <KpiCard
-                label="High-Risk Invoices"
+                label="Already overdue"
+                value={risk.already_overdue_count ?? 0}
+                tone={(risk.already_overdue_count ?? 0) > 0 ? "danger" : "default"}
+                meta="Observed past due date"
+              />
+              <KpiCard
+                label="Upcoming high risk"
                 value={risk.high_risk_count}
                 tone="danger"
-                meta="Late probability ≥ 70%"
+                meta="Future bills likely to pay late"
               />
               <KpiCard
-                label="Medium-Risk Invoices"
+                label="Upcoming medium risk"
                 value={risk.medium_risk_count}
                 tone="warning"
-                meta="Late probability 40–69%"
+                meta="Monitor before due date"
               />
               <KpiCard
-                label="Low-Risk Invoices"
+                label="Upcoming low risk"
                 value={risk.low_risk_count}
                 tone="success"
-                meta="Late probability < 40%"
+                meta="Usually pays on time"
               />
             </section>
 
@@ -403,10 +416,10 @@ export function PredictIQPage() {
                       <th className="px-4 py-3">Invoice / Customer</th>
                       <th className="px-4 py-3">Due</th>
                       <th className="px-4 py-3 text-right">Outstanding</th>
-                      <th className="px-4 py-3 text-right">Late Prob.</th>
-                      <th className="px-4 py-3 text-right">Delay Range (P10–P90)</th>
-                      <th className="px-4 py-3">Risk / History</th>
-                      <th className="px-4 py-3">Top Driver</th>
+                      <th className="px-4 py-3 text-right">Status / Risk</th>
+                      <th className="px-4 py-3">Timing / Context</th>
+                      <th className="px-4 py-3">Recommended action</th>
+                      <th className="px-4 py-3">Notes</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E2E8F0]">
@@ -459,23 +472,61 @@ export function PredictIQPage() {
                             </>
                           )}
                         </td>
-                        <td className="tabular-nums px-4 py-3 text-right text-[#64748B]">
-                          {item.p10_delay_days.toFixed(0)}d to {item.p90_delay_days.toFixed(0)}d
-                          <span className="block text-[10px] text-[#94A3B8]">
-                            exp. {item.expected_delay_days.toFixed(1)}d
-                          </span>
+                        <td className="px-4 py-3 text-[#475569]">
+                          {item.is_already_overdue ? (
+                            <div className="space-y-0.5 text-[11px]">
+                              <p className="font-medium text-[#B91C1C]">
+                                {item.days_past_due ?? 0} days overdue
+                              </p>
+                              {item.active_dispute_category && (
+                                <p className="text-[#B91C1C]">
+                                  Issue: {item.active_dispute_category.replace(/_/g, " ")}
+                                </p>
+                              )}
+                              {item.latest_promise && (
+                                <p className="text-[#1D4ED8]">
+                                  Promise ({item.latest_promise.status.replace(/_/g, " ")})
+                                  {item.latest_promise.promised_amount
+                                    ? `: ${formatINR(item.latest_promise.promised_amount)}`
+                                    : ""}
+                                </p>
+                              )}
+                              {!item.active_dispute_category && !item.latest_promise && (
+                                <p className="text-[#64748B]">No active promise or issue</p>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="tabular-nums text-right">
+                              {item.p10_delay_days.toFixed(0)}d to {item.p90_delay_days.toFixed(0)}d
+                              <span className="block text-[10px] text-[#64748B]">
+                                Est. +{item.expected_delay_days.toFixed(1)}d after due
+                              </span>
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-3">
-                          <StatusBadge status={item.risk_tier} />
-                          {item.insufficient_history && (
-                            <span className="mt-1 flex items-center gap-1 text-[10px] text-[#B45309]">
-                              <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                              Low history ({item.settled_history_count})
+                          {item.is_already_overdue ? (
+                            <span className="text-[11px] font-medium text-[#0F172A]">
+                              {item.recommended_action ?? "Follow up on overdue balance"}
                             </span>
+                          ) : (
+                            <>
+                              <StatusBadge status={item.risk_tier} />
+                              {item.insufficient_history && (
+                                <span className="mt-1 flex items-center gap-1 text-[10px] text-[#B45309]">
+                                  <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                                  More history needed ({item.settled_history_count})
+                                </span>
+                              )}
+                            </>
                           )}
                         </td>
                         <td className="max-w-xs px-4 py-3 text-[#64748B]">
-                          {item.top_drivers[0]?.message ?? "—"}
+                          {item.is_already_overdue
+                            ? item.recommended_action && item.top_drivers[0]?.message
+                              ? "Click invoice to view historical factors"
+                              : "—"
+                            : (item.top_drivers[0]?.message ?? "—")}
                         </td>
                       </tr>
                     ))}
@@ -504,43 +555,70 @@ export function PredictIQPage() {
                 {formatINR(selected.outstanding_amount)}
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3">
-                <p className="text-[#64748B]">Late Probability</p>
-                <p className="tabular-nums mt-1 text-lg font-bold text-[#0F172A]">
-                  {(selected.late_probability * 100).toFixed(1)}%
-                </p>
+            {selected.is_already_overdue ? (
+              <div className="space-y-3">
+                <div className="rounded-md border border-[#FECACA] bg-[#FEF2F2] p-4">
+                  <p className="text-[#991B1B]">Observed overdue status</p>
+                  <p className="tabular-nums mt-1 text-lg font-bold text-[#B91C1C]">
+                    {selected.days_past_due ?? 0} days overdue
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#7F1D1D]">
+                    Recommended next step:{" "}
+                    <strong>{selected.recommended_action ?? "Follow up with buyer"}</strong>
+                  </p>
+                </div>
+                <details className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                  <summary className="cursor-pointer font-semibold text-[#475569]">
+                    Historical pre-due estimate (for reference only)
+                  </summary>
+                  <p className="mt-2 text-[#64748B]">
+                    Original model estimate before due date: {selected.p10_delay_days.toFixed(0)}d
+                    to {selected.p90_delay_days.toFixed(0)}d delay (this is <strong>not</strong> the
+                    remaining expected delay).
+                  </p>
+                </details>
               </div>
-              <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3">
-                <p className="text-[#64748B]">Expected Delay</p>
-                <p className="tabular-nums mt-1 text-lg font-bold text-[#0F172A]">
-                  {selected.expected_delay_days.toFixed(1)} days
-                </p>
-              </div>
-            </div>
-            <div className="rounded-md border border-[#E2E8F0] p-4">
-              <p className="font-semibold text-[#0F172A]">Delay Quantile Range</p>
-              <dl className="mt-2 grid grid-cols-3 gap-2 text-center">
-                <div className="rounded bg-[#F8FAFC] p-2">
-                  <dt className="text-[10px] text-[#64748B]">P10</dt>
-                  <dd className="tabular-nums font-semibold text-[#0F172A]">
-                    {selected.p10_delay_days.toFixed(0)}d
-                  </dd>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                    <p className="text-[#64748B]">Late payment likelihood</p>
+                    <p className="tabular-nums mt-1 text-lg font-bold text-[#0F172A]">
+                      {(selected.late_probability * 100).toFixed(1)}%
+                    </p>
+                  </div>
+                  <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                    <p className="text-[#64748B]">Expected delay after due date</p>
+                    <p className="tabular-nums mt-1 text-lg font-bold text-[#0F172A]">
+                      {selected.expected_delay_days.toFixed(1)} days
+                    </p>
+                  </div>
                 </div>
-                <div className="rounded bg-[#EFF6FF] p-2">
-                  <dt className="text-[10px] text-[#2563EB]">P50 (Median)</dt>
-                  <dd className="tabular-nums font-semibold text-[#2563EB]">
-                    {selected.p50_delay_days.toFixed(0)}d
-                  </dd>
+                <div className="rounded-md border border-[#E2E8F0] p-4">
+                  <p className="font-semibold text-[#0F172A]">Typical timing range</p>
+                  <dl className="mt-2 grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded bg-[#F8FAFC] p-2">
+                      <dt className="text-[10px] text-[#64748B]">Earlier</dt>
+                      <dd className="tabular-nums font-semibold text-[#0F172A]">
+                        {selected.p10_delay_days.toFixed(0)}d
+                      </dd>
+                    </div>
+                    <div className="rounded bg-[#EFF6FF] p-2">
+                      <dt className="text-[10px] text-[#2563EB]">Most likely</dt>
+                      <dd className="tabular-nums font-semibold text-[#2563EB]">
+                        {selected.p50_delay_days.toFixed(0)}d
+                      </dd>
+                    </div>
+                    <div className="rounded bg-[#F8FAFC] p-2">
+                      <dt className="text-[10px] text-[#64748B]">Conservative</dt>
+                      <dd className="tabular-nums font-semibold text-[#0F172A]">
+                        {selected.p90_delay_days.toFixed(0)}d
+                      </dd>
+                    </div>
+                  </dl>
                 </div>
-                <div className="rounded bg-[#F8FAFC] p-2">
-                  <dt className="text-[10px] text-[#64748B]">P90</dt>
-                  <dd className="tabular-nums font-semibold text-[#0F172A]">
-                    {selected.p90_delay_days.toFixed(0)}d
-                  </dd>
-                </div>
-              </dl>
-            </div>
+              </>
+            )}
             {selected.insufficient_history && (
               <InsightPanel tone="warning" title="Insufficient Customer History">
                 Only {selected.settled_history_count} settled invoice(s) exist for this buyer (&lt;

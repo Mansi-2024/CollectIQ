@@ -2,7 +2,8 @@
 **Production Intelligence Restoration, Integration Verification, Financial Accuracy & Deployment**
 
 - **Date:** 2026-12-30
-- **Branch:** `main` (base `c6dd53b`)
+- **Branch:** `main` (pushed `c6dd53b..da3ed05`)
+- **Commit Hash:** `da3ed05e767660a1691c420edbfa946c1b0dd4ec` (`da3ed05`)
 - **Commit Message:** `fix: restore ML inference, strengthen multilingual AI and unify cash flow calculations`
 - **Local Repo:** `C:\Users\Mansii\Desktop\CollectIQ`
 - **Deployed Targets:**
@@ -302,4 +303,4 @@ No destructive reset is required to restore predictions or financial accuracy on
 | Anonymous status privacy & admin `?verify=true` RBAC | **VERIFIED LOCALLY** | Exposes only `configured` & `status` anonymously |
 | Full `ruff`, `mypy app` (`88` files), `pytest` (`63/63`), Alembic | **VERIFIED LOCALLY** | Zero lint/type/test failures |
 | Frontend checks + Playwright E2E (`11/11`) | **VERIFIED LOCALLY** | Zero console/overflow failures across 6 viewports |
-| Live production verification post-push | **BLOCKED (awaiting push)** | Updated immediately after `git push origin main` |
+| Live production verification post-push | **PARTIALLY VERIFIED** | Render `/health` (`200`, PostgreSQL 18.7 & Redis healthy) and Vercel (`/`, `/login`, `/register`, `200`) verified. Render `/api/v1/agentiq/status` returned `configured: true, provider: "gemini", model: "gemini-3.1-flash-lite"` using the pre-`da3ed05` response shape at `07:52:06Z` (build still in progress or awaiting manual Render deploy). Authenticated production checks (Payment Risk, Cash Flow, Connected Apps, Gemini live verify) are **BLOCKED** pending Render rollout and owner login — never claimed without evidence. |

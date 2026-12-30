@@ -9,8 +9,9 @@ import {
   Trash2,
   Wallet,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
+import { useSearchParams } from "react-router-dom";
 import {
   Bar,
   BarChart,
@@ -40,6 +41,7 @@ import {
 } from "@/components/ui/Primitives";
 import { EmptyState, ErrorBanner, SkeletonTable, StatusBadge } from "@/components/ui/States";
 import { useAuth } from "@/features/auth/AuthContext";
+import { CollectionPlannerTab } from "@/features/planner/CollectionPlannerTab";
 import { WorkspaceLayout } from "@/layouts/WorkspaceLayout";
 import { apiRequest } from "@/services/api";
 import type { InvoiceItem, PaginatedResponse } from "@/types/api";
@@ -70,8 +72,11 @@ interface ForecastResponse {
   closing_shortfall_amount?: string | null;
   minimum_projected_balance?: string | null;
   minimum_balance_date?: string | null;
+  peak_shortfall_date?: string | null;
   peak_shortfall_amount?: string | null;
   first_shortfall_date?: string | null;
+  recommended_collection_deadline?: string | null;
+  prediction_init_needed?: boolean;
   intraweek_shortfall_detected?: boolean;
   projected_net_position: string;
   invoices_using_ml_model: number;
@@ -221,7 +226,20 @@ export function CashIQPage() {
   const { canWrite, organization } = useAuth();
   const orgId = organization?.id ?? "none";
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<"forecast" | "rescue" | "twin">("forecast");
+  const [searchParams] = useSearchParams();
+  const initializedForOrg = useRef<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"forecast" | "planner" | "rescue" | "twin">(() => {
+    const t = searchParams.get("tab");
+    if (t === "planner" || t === "rescue" || t === "twin") return t;
+    return "forecast";
+  });
+
+  useEffect(() => {
+    const t = searchParams.get("tab");
+    if (t === "planner" || t === "rescue" || t === "twin" || t === "forecast") {
+      setActiveTab(t);
+    }
+  }, [searchParams]);
   const [scenario, setScenario] = useState<"conservative" | "expected" | "optimistic">("expected");
   const [horizonWeeks, setHorizonWeeks] = useState<4 | 8 | 12>(12);
   const [chartView, setChartView] = useState<"bars" | "cumulative">("bars");
@@ -401,6 +419,35 @@ export function CashIQPage() {
   });
 
   const data = forecastQuery.data;
+
+  // Automatically initialize payment estimates once per org without visiting Payment Risk
+  useEffect(() => {
+    if (!data?.prediction_init_needed || orgId === "none" || initializedForOrg.current === orgId) {
+      return;
+    }
+    initializedForOrg.current = orgId;
+    apiRequest<{ scored_count?: number }>("/api/v1/predictiq/initialize", { method: "POST" })
+      .then((res) => {
+        if ((res.scored_count ?? 0) > 0) {
+          queryClient.invalidateQueries({ queryKey: ["cashiq-forecast", orgId] });
+          queryClient.invalidateQueries({ queryKey: ["predictiq-risk"] });
+        }
+      })
+      .catch(() => {
+        // Honest fallback: historical averages remain displayed
+      });
+  }, [data?.prediction_init_needed, orgId, queryClient]);
+
+  const formatAxisINR = (v: number): string => {
+    const abs = Math.abs(v);
+    const sign = v < 0 ? "-" : "";
+    if (abs >= 100_000) {
+      const lakhs = abs / 100_000;
+      return `${sign}₹${lakhs % 1 === 0 ? lakhs.toFixed(0) : lakhs.toFixed(1)}L`;
+    }
+    if (abs >= 1_000) return `${sign}₹${Math.round(abs / 1_000)}k`;
+    return `${sign}₹${Math.round(abs)}`;
+  };
   const obligations = obligationsQuery.data ?? [];
   const rescue = rescueQuery.data;
   const simResult = simulateMutation.data;
@@ -479,7 +526,8 @@ export function CashIQPage() {
           value={activeTab}
           onChange={setActiveTab}
           tabs={[
-            { id: "forecast", label: "Forecast & upcoming expenses", count: obligations.length },
+            { id: "forecast", label: "Forecast & expenses", count: obligations.length },
+            { id: "planner", label: "Collection Planner" },
             {
               id: "rescue",
               label: "Manage cash shortfall",
@@ -488,6 +536,8 @@ export function CashIQPage() {
             { id: "twin", label: "What-if analysis" },
           ]}
         />
+
+        {activeTab === "planner" && <CollectionPlannerTab obligations={obligations} />}
 
         {/* ===== TAB 1: FORECAST ===== */}
         {activeTab === "forecast" && (
@@ -502,30 +552,21 @@ export function CashIQPage() {
 
             {data && (
               <>
-                <InsightPanel tone="info" title="How this cash flow estimate works">
-                  <p>
-                    Estimates show expected payment timing (not guaranteed receipts):{" "}
-                    {data.invoices_using_ml_model} based on payment risk estimates,{" "}
-                    {data.invoices_using_historical_baseline} based on past customer averages,{" "}
-                    {data.invoices_promise_adjusted ?? 0} adjusted for payment promises,{" "}
+                <details className="rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-3 text-xs text-[#1E3A8A]">
+                  <summary className="cursor-pointer font-semibold">
+                    How this estimate works
+                  </summary>
+                  <p className="mt-2">
+                    We estimate when customers may pay using payment history, open invoices and
+                    confirmed payment promises. Actual payment dates may differ.
+                  </p>
+                  <p className="mt-1.5 text-[11px]">
+                    Currently using {data.invoices_using_ml_model} payment-history estimate(s),{" "}
+                    {data.invoices_using_historical_baseline} past-average fallback(s),{" "}
+                    {data.invoices_promise_adjusted ?? 0} confirmed promise adjustment(s), and{" "}
                     {data.invoices_disputed_delayed ?? 0} delayed due to open payment issues.
                   </p>
-                  {data.in_horizon_probability !== undefined && (
-                    <p className="mt-1">
-                      In-horizon share:{" "}
-                      <strong>{Math.round(data.in_horizon_probability * 100)}%</strong> of open AR ·
-                      Eventual recovery probability: <strong>Not estimated</strong> (requires
-                      write-off labels distinct from late-payment classification).
-                    </p>
-                  )}
-                  {Array.isArray(data.assumptions) && data.assumptions.length > 0 && (
-                    <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[11px]">
-                      {data.assumptions.map((a, i) => (
-                        <li key={i}>{a}</li>
-                      ))}
-                    </ul>
-                  )}
-                </InsightPanel>
+                </details>
 
                 <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   <KpiCard
@@ -661,7 +702,7 @@ export function CashIQPage() {
                             <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#64748B" }} />
                             <YAxis
                               tick={{ fontSize: 11, fill: "#64748B" }}
-                              tickFormatter={(v) => `₹${Math.round(Number(v) / 1000)}k`}
+                              tickFormatter={formatAxisINR}
                             />
                             <Tooltip formatter={(val: number) => formatINR(val)} />
                             <Legend wrapperStyle={{ fontSize: 12 }} />
@@ -688,7 +729,7 @@ export function CashIQPage() {
                             <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#64748B" }} />
                             <YAxis
                               tick={{ fontSize: 11, fill: "#64748B" }}
-                              tickFormatter={(v) => `₹${Math.round(Number(v) / 1000)}k`}
+                              tickFormatter={formatAxisINR}
                             />
                             <Tooltip formatter={(val: number) => formatINR(val)} />
                             <Line
@@ -818,11 +859,11 @@ export function CashIQPage() {
             <Card>
               <SectionHeader
                 title="Manage cash shortfall"
-                description="Deterministic obligation-aware ranking — never fabricates payment probabilities or double-counts base inflows."
+                description="Recommended collection order based on deadlines, balances, and payment history."
                 actions={
                   <div className="flex flex-wrap items-center gap-2">
                     <label htmlFor="rescue-opening" className="text-xs font-medium text-[#475569]">
-                      Opening Cash (INR)
+                      Available cash today (INR)
                     </label>
                     <Input
                       id="rescue-opening"
@@ -881,7 +922,7 @@ export function CashIQPage() {
                     }
                   />
                   <KpiCard
-                    label="Targeted Exposure"
+                    label="Payments to follow up"
                     value={formatINR(rescue.targeted_action_exposure)}
                     tone="primary"
                     meta={`${rescue.recommended_actions.length} prioritized opportunities`}
@@ -897,7 +938,7 @@ export function CashIQPage() {
                     meta={`Inflows ${formatINR(rescue.base_expected_inflow)} − Expenses ${formatINR(rescue.total_upcoming_obligations)}`}
                   />
                   <KpiCard
-                    label="Remaining Projected Gap"
+                    label="Remaining shortage"
                     value={
                       rescue.remaining_projected_shortfall !== null
                         ? formatINR(rescue.remaining_projected_shortfall)
@@ -915,7 +956,7 @@ export function CashIQPage() {
 
                 <Card>
                   <SectionHeader
-                    title="Prioritized Rescue Actions"
+                    title="Recommended collection order"
                     description="Review rationales, adjust target amounts, and approve selected actions to create real follow-up tasks."
                     actions={
                       canWrite && (

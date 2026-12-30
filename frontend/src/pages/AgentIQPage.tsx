@@ -176,6 +176,8 @@ export function AgentIQPage() {
           resolved_date?: string | null;
           is_conditional?: boolean;
           confidence?: number;
+          calculated_balance_note?: string | null;
+          amount_source?: string;
         }>;
         disputes?: Array<{
           category?: string;
@@ -370,21 +372,21 @@ export function AgentIQPage() {
             {/* Right Pane: Message Details Inspector */}
             <Card className="lg:col-span-4">
               <SectionHeader
-                title="Message details"
-                description="Payment promises, issues, and suggested next steps"
+                title="What we understood"
+                description="Explicit promises, payment issues, and suggested next steps"
               />
               <div className="space-y-4 p-4 text-xs">
                 {!extraction ? (
                   <p className="py-6 text-center text-[#64748B]">
-                    Select a reviewed message or click <strong>Analyse message</strong> to check
-                    for payment promises and payment issues.
+                    Select a reviewed message or click <strong>Analyse message</strong> to check for
+                    payment promises and payment issues.
                   </p>
                 ) : (
                   <>
                     {extraction.normalized_text && (
                       <div>
                         <p className="text-[10px] font-semibold text-[#64748B] uppercase">
-                          Normalised Meaning
+                          Plain-language summary
                         </p>
                         <p className="mt-1 rounded bg-[#F8FAFC] p-2.5 text-[#0F172A]">
                           {extraction.normalized_text}
@@ -395,7 +397,7 @@ export function AgentIQPage() {
                     {Array.isArray(extraction.intents) && extraction.intents.length > 0 && (
                       <div>
                         <p className="mb-1.5 text-[10px] font-semibold text-[#64748B] uppercase">
-                          Detected Intents
+                          What the customer mentioned
                         </p>
                         <div className="space-y-1.5">
                           {extraction.intents.map((it, i) => (
@@ -424,20 +426,26 @@ export function AgentIQPage() {
                     {Array.isArray(extraction.promises) && extraction.promises.length > 0 && (
                       <div>
                         <p className="mb-1.5 text-[10px] font-semibold text-[#64748B] uppercase">
-                          Promises Extracted
+                          Explicit payment promises
                         </p>
                         {extraction.promises.map((p, i) => (
                           <div
                             key={i}
-                            className="rounded border border-[#BFDBFE] bg-[#EFF6FF] p-2.5 text-[#1E3A8A]"
+                            className="mb-1.5 rounded border border-[#BFDBFE] bg-[#EFF6FF] p-2.5 text-[#1E3A8A]"
                           >
                             <p className="font-semibold">
-                              Amount: {p.amount ?? "Unclear"} · Date:{" "}
-                              {p.resolved_date ?? p.raw_date_phrase ?? "Ambiguous"}
+                              Explicit amount: {p.amount ?? "Not stated"} · Date:{" "}
+                              {p.resolved_date ?? p.raw_date_phrase ?? "Needs confirmation"}
                             </p>
+                            {typeof p.calculated_balance_note === "string" &&
+                              p.calculated_balance_note && (
+                                <p className="mt-1 text-[11px] text-[#475569]">
+                                  {p.calculated_balance_note}
+                                </p>
+                              )}
                             {p.is_conditional && (
                               <p className="mt-0.5 text-[11px] text-[#B45309]">
-                                Conditional / requires human confirmation
+                                Conditional / needs your review
                               </p>
                             )}
                           </div>
@@ -448,7 +456,7 @@ export function AgentIQPage() {
                     {Array.isArray(extraction.disputes) && extraction.disputes.length > 0 && (
                       <div>
                         <p className="mb-1.5 text-[10px] font-semibold text-[#64748B] uppercase">
-                          Disputes Extracted
+                          Reported payment issues
                         </p>
                         {extraction.disputes.map((d, i) => (
                           <div
@@ -467,7 +475,7 @@ export function AgentIQPage() {
                     {Array.isArray(extraction.uncertainty_notes) &&
                       extraction.uncertainty_notes.length > 0 && (
                         <div className="rounded border border-[#FDE68A] bg-[#FFFBEB] p-2.5 text-[#92400E]">
-                          <p className="font-semibold">Uncertainty Notes</p>
+                          <p className="font-semibold">Needs clarification</p>
                           <ul className="mt-1 list-disc pl-4">
                             {extraction.uncertainty_notes.map((n, i) => (
                               <li key={i}>{n}</li>

@@ -15,6 +15,13 @@ from app.models.agent_recovery import (
     PaymentLink,
     WebhookEvent,
 )
+from app.models.collection_planner import (
+    CollectionGoal,
+    CollectionGoalAllocation,
+    CollectionPlan,
+    CollectionPlanItem,
+    CollectionPlanRevision,
+)
 from app.models.intelligence import (
     CashflowObligation,
     CustomerExternalIdentifier,
@@ -34,6 +41,11 @@ __all__ = [
     "ApprovalRequest",
     "AuditLog",
     "CashflowObligation",
+    "CollectionGoal",
+    "CollectionGoalAllocation",
+    "CollectionPlan",
+    "CollectionPlanItem",
+    "CollectionPlanRevision",
     "CollectionPolicy",
     "CollectionTask",
     "CommunicationConsent",

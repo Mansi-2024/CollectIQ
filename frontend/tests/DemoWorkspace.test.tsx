@@ -3,10 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "@/features/auth/AuthContext";
-import {
-  DemoWorkspaceBanner,
-  LoadDemoWorkspaceCard,
-} from "@/features/demo/DemoWorkspaceControls";
+import { DemoWorkspaceBanner, LoadDemoWorkspaceCard } from "@/features/demo/DemoWorkspaceControls";
 
 describe("Hackathon Demo Workspace Controls", () => {
   afterEach(() => {

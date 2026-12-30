@@ -183,11 +183,11 @@ export function PublicHomePage() {
               Receivables &amp; Cash Flow for Indian MSMEs
             </span>
             <h1 className="mt-5 font-heading text-4xl font-extrabold tracking-tight text-[#0F172A] sm:text-5xl">
-              Know who will pay late before it affects your business.
+              Know who to follow up with before cash runs short.
             </h1>
             <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#475569]">
-              Import your existing invoices, understand customer payment commitments and plan
-              collections before salaries and supplier bills are due.
+              CollectIQ helps small businesses identify payment risks, resolve invoice disputes and
+              plan collections around upcoming expenses.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link

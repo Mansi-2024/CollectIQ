@@ -27,6 +27,25 @@ import { ErrorBanner, SkeletonTable, StatusBadge } from "@/components/ui/States"
 import { appEnv } from "@/utils/env";
 import { formatINR, formatShortDate, todayIsoDate } from "@/utils/format";
 
+interface PortalDispute {
+  id: string;
+  invoice_number: string | null;
+  category: string;
+  status: string;
+  status_label: string;
+  description: string;
+  disputed_amount: string | null;
+  created_at: string;
+  shared_proposals: Array<{
+    id: string;
+    title: string;
+    proposed_immediate_payment: string | null;
+    expected_resolution_date: string | null;
+    status: string;
+  }>;
+  updates: Array<{ summary: string; created_at: string }>;
+}
+
 interface PortalInvoice {
   id: string;
   invoice_number: string;
@@ -36,10 +55,20 @@ interface PortalInvoice {
   outstanding_amount: string;
   currency: string;
   status: string;
+  line_items?: Array<{
+    id: string;
+    description: string;
+    quantity: string;
+    unit: string;
+    unit_price: string;
+    final_line_amount: string;
+  }>;
   payment_link: {
     url: string;
     amount: string;
     mode: string;
+    provider?: string;
+    is_simulated?: boolean;
     expires_at: string | null;
   } | null;
 }
@@ -52,11 +81,13 @@ interface PortalView {
   total_outstanding: string;
   payment_mode: string;
   invoices: PortalInvoice[];
+  my_disputes?: PortalDispute[];
   confirmed_payments: Array<{
     payment_date: string;
     amount: string;
     payment_mode: string;
     reference_number: string | null;
+    is_simulated?: boolean;
   }>;
 }
 
@@ -90,6 +121,10 @@ export function PortalPage() {
   const [disputeInvId, setDisputeInvId] = useState("");
   const [disputeCat, setDisputeCat] = useState("quantity_mismatch");
   const [disputeDesc, setDisputeDesc] = useState("");
+  const [disputeQty, setDisputeQty] = useState("");
+  const [disputeClaimedAmt, setDisputeClaimedAmt] = useState("");
+  const [disputeLineId, setDisputeLineId] = useState("");
+  const [portalEvFile, setPortalEvFile] = useState<File | null>(null);
 
   const [clarifyMsg, setClarifyMsg] = useState("");
 
@@ -122,20 +157,74 @@ export function PortalPage() {
 
   const disputeMutation = useMutation({
     mutationFn: () =>
-      portalFetch<{ message: string }>("/api/v1/portal/disputes", token, {
+      portalFetch<{ id: string; message: string }>("/api/v1/portal/disputes", token, {
         method: "POST",
         body: JSON.stringify({
           invoice_id: disputeInvId,
           category: disputeCat,
           description: disputeDesc,
+          disputed_quantity: disputeQty.trim() || undefined,
+          claimed_amount: disputeClaimedAmt.trim() || undefined,
+          invoice_line_item_id: disputeLineId || undefined,
         }),
       }),
     onSuccess: (res) => {
       setActionErr(null);
       setFeedback(res.message);
       setDisputeDesc("");
+      setDisputeQty("");
+      setDisputeClaimedAmt("");
+      setDisputeLineId("");
+      viewQuery.refetch();
     },
     onError: (err) => setActionErr(err instanceof Error ? err.message : "Dispute failed."),
+  });
+
+  const portalProposalMutation = useMutation({
+    mutationFn: ({
+      disputeId,
+      proposalId,
+      decision,
+    }: {
+      disputeId: string;
+      proposalId: string;
+      decision: "accept" | "reject";
+    }) =>
+      portalFetch(`/api/v1/portal/disputes/${disputeId}/proposals/${proposalId}/respond`, token, {
+        method: "POST",
+        body: JSON.stringify({ decision }),
+      }),
+    onSuccess: () => {
+      setActionErr(null);
+      setFeedback("Your response has been shared with the supplier.");
+      viewQuery.refetch();
+    },
+    onError: (err) => setActionErr(err instanceof Error ? err.message : "Could not send response."),
+  });
+
+  const portalEvidenceMutation = useMutation({
+    mutationFn: async (disputeId: string) => {
+      if (!portalEvFile) throw new Error("Choose a file first.");
+      const form = new FormData();
+      form.append("file", portalEvFile);
+      form.append("checklist_key", "supporting_doc");
+      const res = await fetch(
+        `${appEnv.VITE_API_BASE_URL}/api/v1/portal/disputes/${disputeId}/evidence`,
+        { method: "POST", headers: { "X-Portal-Token": token }, body: form },
+      );
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error?.message ?? "Upload failed.");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      setPortalEvFile(null);
+      setActionErr(null);
+      setFeedback("Document uploaded for review.");
+      viewQuery.refetch();
+    },
+    onError: (err) => setActionErr(err instanceof Error ? err.message : "Upload failed."),
   });
 
   const clarifyMutation = useMutation({
@@ -301,7 +390,9 @@ export function PortalPage() {
                               rel="noreferrer noopener"
                               className="inline-flex items-center gap-1 rounded-md bg-[#2563EB] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#1D4ED8]"
                             >
-                              Pay {formatINR(inv.payment_link.amount)}
+                              {inv.payment_link.is_simulated
+                                ? "Pay now — Demo"
+                                : `Pay ${formatINR(inv.payment_link.amount)}`}
                               <ExternalLink className="h-3 w-3" aria-hidden="true" />
                             </a>
                           ) : (
@@ -334,7 +425,12 @@ export function PortalPage() {
                         </td>
                         <td className="px-4 py-3 text-[#64748B] uppercase">{p.payment_mode}</td>
                         <td className="px-4 py-3 font-mono text-[11px] text-[#475569]">
-                          {p.reference_number ?? "—"}
+                          <span>{p.reference_number ?? "—"}</span>
+                          {p.is_simulated && (
+                            <span className="ml-2 inline-flex rounded border border-[#FCD34D] bg-[#FFFBEB] px-1.5 py-0.5 font-sans text-[10px] font-semibold text-[#B45309]">
+                              Demo
+                            </span>
+                          )}
                         </td>
                         <td className="tabular-nums px-4 py-3 text-right font-semibold text-[#16A34A]">
                           {formatINR(p.amount)}
@@ -423,7 +519,10 @@ export function PortalPage() {
                       <Select
                         id="d-inv"
                         value={disputeInvId}
-                        onChange={(e) => setDisputeInvId(e.target.value)}
+                        onChange={(e) => {
+                          setDisputeInvId(e.target.value);
+                          setDisputeLineId("");
+                        }}
                       >
                         <option value="">Select open invoice…</option>
                         {openInvoices.map((inv) => (
@@ -433,6 +532,43 @@ export function PortalPage() {
                         ))}
                       </Select>
                     </Field>
+                    {(() => {
+                      const selInv = openInvoices.find((i) => i.id === disputeInvId);
+                      const lines = selInv?.line_items ?? [];
+                      if (lines.length === 0) return null;
+                      return (
+                        <Field label="Affected item (optional)" htmlFor="d-line">
+                          <Select
+                            id="d-line"
+                            value={disputeLineId}
+                            onChange={(e) => setDisputeLineId(e.target.value)}
+                          >
+                            <option value="">Whole invoice / unspecified</option>
+                            {lines.map((li) => (
+                              <option key={li.id} value={li.id}>
+                                {li.description} ({Number(li.quantity)} {li.unit})
+                              </option>
+                            ))}
+                          </Select>
+                        </Field>
+                      );
+                    })()}
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field label="Disputed qty (optional)" htmlFor="d-qty">
+                        <Input
+                          id="d-qty"
+                          value={disputeQty}
+                          onChange={(e) => setDisputeQty(e.target.value)}
+                        />
+                      </Field>
+                      <Field label="Claimed amount (optional)" htmlFor="d-amt">
+                        <Input
+                          id="d-amt"
+                          value={disputeClaimedAmt}
+                          onChange={(e) => setDisputeClaimedAmt(e.target.value)}
+                        />
+                      </Field>
+                    </div>
                     <Field label="Category" htmlFor="d-cat">
                       <Select
                         id="d-cat"
@@ -466,6 +602,91 @@ export function PortalPage() {
                     </Button>
                   </div>
                 </Card>
+
+                {(data.my_disputes ?? []).length > 0 && (
+                  <Card className="lg:col-span-2">
+                    <SectionHeader
+                      title="My reported issues"
+                      description="Published status and shared proposals only."
+                    />
+                    <div className="divide-y divide-[#E2E8F0] px-5 py-2 text-xs">
+                      {(data.my_disputes ?? []).map((md) => (
+                        <div key={md.id} className="space-y-2 py-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-[#0F172A]">
+                              {md.invoice_number ?? "Invoice"} — {md.category.replace(/_/g, " ")}
+                            </span>
+                            <StatusBadge status={md.status} label={md.status_label} />
+                          </div>
+                          <p className="text-[#475569]">{md.description}</p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <input
+                              type="file"
+                              accept=".jpg,.jpeg,.png,.webp,.pdf"
+                              onChange={(e) => setPortalEvFile(e.target.files?.[0] ?? null)}
+                              className="text-[11px] text-[#475569]"
+                            />
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              disabled={!portalEvFile || portalEvidenceMutation.isPending}
+                              onClick={() => portalEvidenceMutation.mutate(md.id)}
+                            >
+                              Attach document
+                            </Button>
+                          </div>
+                          {md.shared_proposals.map((sp) => (
+                            <div
+                              key={sp.id}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#E2E8F0] bg-[#F8FAFC] p-2.5"
+                            >
+                              <div>
+                                <p className="font-medium text-[#0F172A]">{sp.title}</p>
+                                {sp.proposed_immediate_payment && (
+                                  <p className="text-[11px] text-[#64748B]">
+                                    Proposed payment: {formatINR(sp.proposed_immediate_payment)}
+                                  </p>
+                                )}
+                              </div>
+                              {sp.status === "draft" ? (
+                                <div className="flex gap-2">
+                                  <Button
+                                    variant="primary"
+                                    size="sm"
+                                    onClick={() =>
+                                      portalProposalMutation.mutate({
+                                        disputeId: md.id,
+                                        proposalId: sp.id,
+                                        decision: "accept",
+                                      })
+                                    }
+                                  >
+                                    Accept
+                                  </Button>
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() =>
+                                      portalProposalMutation.mutate({
+                                        disputeId: md.id,
+                                        proposalId: sp.id,
+                                        decision: "reject",
+                                      })
+                                    }
+                                  >
+                                    Decline
+                                  </Button>
+                                </div>
+                              ) : (
+                                <StatusBadge status={sp.status} />
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  </Card>
+                )}
 
                 <Card className="lg:col-span-2">
                   <SectionHeader

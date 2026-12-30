@@ -295,7 +295,7 @@ export function DemoWorkspaceBanner() {
               <Database className="h-3 w-3" aria-hidden="true" />
               Demo workspace · Sample data
             </span>
-            <span className="text-[11px] text-[#1E3A8A]">
+            <span className="hidden text-[11px] text-[#1E3A8A] sm:inline">
               External messages and live payment links are turned off in this sample workspace.
             </span>
           </div>

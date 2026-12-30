@@ -74,6 +74,16 @@ interface IntegrationsResp {
   };
 }
 
+interface SimulatorStatus {
+  provider: string;
+  payment_mode: string;
+  simulator_enabled: boolean;
+  is_demo_workspace: boolean;
+  can_create_links: boolean;
+  status_label: string;
+  message: string;
+}
+
 interface RazorpayStatus {
   provider: string;
   mode: string;
@@ -202,6 +212,12 @@ export function SettingsPage() {
   const rzpQuery = useQuery({
     queryKey: ["recoveriq-config"],
     queryFn: () => apiRequest<RazorpayStatus>("/api/v1/recoveriq/config"),
+    enabled: tab === "integrations",
+  });
+
+  const simStatusQuery = useQuery({
+    queryKey: ["simulator-status-settings"],
+    queryFn: () => apiRequest<SimulatorStatus>("/api/v1/simulator/status"),
     enabled: tab === "integrations",
   });
 
@@ -822,22 +838,36 @@ export function SettingsPage() {
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="h-4 w-4 text-[#2563EB]" aria-hidden="true" />
                     <h3 className="font-heading text-sm font-bold text-[#0F172A]">
-                      Razorpay Payment Links
+                      {simStatusQuery.data?.provider === "simulator"
+                        ? "Payments (Demo Simulator & Razorpay)"
+                        : "Razorpay Payment Links"}
                     </h3>
                   </div>
                   <StatusBadge
-                    status={rzpQuery.data?.status ?? "not_configured"}
-                    label={rzpQuery.data?.status_label}
+                    status={
+                      simStatusQuery.data?.can_create_links
+                        ? "connected"
+                        : (rzpQuery.data?.status ?? "not_configured")
+                    }
+                    label={
+                      simStatusQuery.data?.can_create_links
+                        ? "Demo payments enabled"
+                        : rzpQuery.data?.status_label
+                    }
                   />
                 </div>
                 <p className="mt-2 text-xs text-[#475569]">
-                  {rzpQuery.data?.message ?? "Checking backend environment configuration…"}
+                  {simStatusQuery.data?.provider === "simulator"
+                    ? simStatusQuery.data.message
+                    : (rzpQuery.data?.message ?? "Checking backend environment configuration…")}
                 </p>
-                <div className="mt-3 flex items-center justify-between border-t border-[#E2E8F0] pt-3 text-[11px] text-[#64748B]">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] pt-3 text-[11px] text-[#64748B]">
                   <span className="inline-flex items-center gap-1">
                     <Lock className="h-3 w-3 text-[#2563EB]" aria-hidden="true" />
-                    Mode: {rzpQuery.data?.mode ?? "test"} · Source:{" "}
-                    {rzpQuery.data?.credential_source ?? "env"}
+                    Provider:{" "}
+                    {simStatusQuery.data?.provider ?? rzpQuery.data?.provider ?? "razorpay"} · Mode:{" "}
+                    {rzpQuery.data?.mode ?? "test"} · Razorpay key:{" "}
+                    {rzpQuery.data?.key_id_masked || "—"}
                   </span>
                   <Link to="/recoveriq" className="font-semibold text-[#2563EB] hover:underline">
                     Manage payment links →

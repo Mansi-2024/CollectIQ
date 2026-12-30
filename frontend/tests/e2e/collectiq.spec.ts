@@ -6,12 +6,22 @@ test.describe("CollectIQ Public Website, Auth, Responsive & Accessibility", () =
   }) => {
     await page.goto("/");
     await expect(
-      page.getByRole("heading", { name: /Know who will pay late before it affects your business/i }),
+      page.getByRole("heading", {
+        name: /Know who to follow up with before cash runs short/i,
+      }),
     ).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Import existing invoices", exact: true }).first()).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Understand customer replies", exact: true }).first()).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Plan collections", exact: true }).first()).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Protect upcoming expenses", exact: true }).first()).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Import existing invoices", exact: true }).first(),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Understand customer replies", exact: true }).first(),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Plan collections", exact: true }).first(),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Protect upcoming expenses", exact: true }).first(),
+    ).toBeVisible();
     await expect(page.getByRole("link", { name: "Explore the demo" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Create a workspace" })).toBeVisible();
 
@@ -198,7 +208,12 @@ test.describe("CollectIQ Public Website, Auth, Responsive & Accessibility", () =
                   total_unallocated_payments: "0.00",
                   aging_reconciled: true,
                   aging_buckets: [
-                    { bucket: "current", label: "Current", invoice_count: 24, amount: "1070000.00" },
+                    {
+                      bucket: "current",
+                      label: "Current",
+                      invoice_count: 24,
+                      amount: "1070000.00",
+                    },
                     { bucket: "1_30", label: "1-30 Days", invoice_count: 8, amount: "456000.00" },
                   ],
                 }
@@ -266,9 +281,7 @@ test.describe("CollectIQ Public Website, Auth, Responsive & Accessibility", () =
 
     await page.goto("/");
     await expect(page.getByRole("button", { name: "Load Demo Workspace" })).toBeVisible();
-    await expect(
-      page.getByText(/Explore CollectIQ with realistic sample invoices/i),
-    ).toBeVisible();
+    await expect(page.getByText(/Explore CollectIQ with realistic sample invoices/i)).toBeVisible();
 
     await page.getByRole("button", { name: "Load Demo Workspace" }).click();
     await expect(page.getByText("Demo workspace · Sample data")).toBeVisible();

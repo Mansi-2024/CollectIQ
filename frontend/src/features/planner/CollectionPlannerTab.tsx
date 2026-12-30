@@ -8,8 +8,8 @@ import {
   ShieldCheck,
   Target,
 } from "lucide-react";
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { Modal } from "@/components/ui/Overlay";
 import {
   Button,
@@ -206,6 +206,30 @@ export function CollectionPlannerTab({ obligations }: { obligations: ObligationO
   const [gStrategy, setGStrategy] = useState("balanced");
   const [gMaxContacts, setGMaxContacts] = useState("");
   const [gNotes, setGNotes] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  useEffect(() => {
+    const tgt = searchParams.get("target_amount");
+    const dl = searchParams.get("deadline");
+    const isNetGap = searchParams.get("is_net_gap") === "true";
+    if (!tgt && !dl) return;
+    if (tgt) setGAmount(tgt);
+    if (dl) setGDeadline(dl);
+    setGName(isNetGap ? "Cover upcoming cash shortage" : "Collection goal");
+    setGPurpose("emergency_expense");
+    if (isNetGap) {
+      // Prevent double-subtracting opening cash / expected inflows from a net shortfall gap!
+      setGCashSource("none");
+      setGNotes("Pre-filled from projected net cash shortage (opening cash not subtracted twice).");
+    }
+    setShowCreate(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("target_amount");
+    next.delete("deadline");
+    next.delete("purpose");
+    next.delete("is_net_gap");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const goalsQuery = useQuery({
     queryKey: ["planner-goals", orgId],
@@ -213,7 +237,13 @@ export function CollectionPlannerTab({ obligations }: { obligations: ObligationO
   });
 
   const goals = goalsQuery.data ?? [];
-  const activeGoal = goals.find((g) => g.id === selectedGoalId) ?? goals[0] ?? null;
+  const defaultGoal =
+    goals.find(
+      (g) => Number(g.current_plan?.snapshot.funding_breakdown?.additional_cash_required ?? 0) > 0,
+    ) ??
+    goals[0] ??
+    null;
+  const activeGoal = goals.find((g) => g.id === selectedGoalId) ?? defaultGoal;
 
   const compareQuery = useQuery({
     queryKey: ["planner-compare", orgId, activeGoal?.id],
@@ -443,7 +473,15 @@ export function CollectionPlannerTab({ obligations }: { obligations: ObligationO
                   ? "danger"
                   : "success"
               }
-              meta={`Status: ${activeGoal.status.replace(/_/g, " ")}`}
+              meta={
+                funding?.additional_cash_required && Number(funding.additional_cash_required) > 0
+                  ? "Collection plan required"
+                  : activeGoal.status === "projected_covered"
+                    ? "Projected to be covered"
+                    : activeGoal.status === "achieved"
+                      ? "Fully funded"
+                      : activeGoal.status.replace(/_/g, " ")
+              }
             />
           </section>
 
@@ -515,13 +553,15 @@ export function CollectionPlannerTab({ obligations }: { obligations: ObligationO
               </div>
             </div>
             <div className="border-t border-[#E2E8F0] bg-[#EFF6FF] px-5 py-2.5 text-[11px] text-[#1E3A8A]">
-              <span className="inline-flex items-center gap-1.5">
-                <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                If the selected customers pay the requested amounts by the planned dates, your
-                projected shortage could reduce by up to{" "}
-                <strong>{formatINR(plan.snapshot.total_potentially_accelerated)}</strong>. Creating
-                a plan never changes invoice balances or records payments.
-              </span>
+              <div className="flex items-start gap-2">
+                <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <p className="leading-relaxed">
+                  If the selected customers pay the requested amounts by the planned dates, your
+                  projected shortage could reduce by up to{" "}
+                  <strong>{formatINR(plan.snapshot.total_potentially_accelerated)}</strong>.
+                  Creating a plan never changes invoice balances or records payments.
+                </p>
+              </div>
             </div>
           </Card>
 

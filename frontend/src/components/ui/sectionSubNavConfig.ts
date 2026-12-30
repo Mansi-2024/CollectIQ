@@ -14,6 +14,7 @@ export const INVOICES_SUBNAV: SectionSubNavItem[] = [
 export const CUSTOMERS_SUBNAV: SectionSubNavItem[] = [
   { to: "/customers", label: "Customer list", end: true },
   { to: "/customeriq", label: "Payment behaviour" },
+  { to: "/check-before-selling", label: "Check before selling" },
 ];
 
 export const FOLLOWUPS_SUBNAV: SectionSubNavItem[] = [

@@ -42,6 +42,7 @@ from app.models.agent_recovery import (
     OutboundMessage,
     PaymentCommitment,
     PaymentLink,
+    SimulatedPaymentAttempt,
     WebhookEvent,
 )
 from app.models.enums import (
@@ -349,8 +350,34 @@ def _delete_demo_org_data_atomic(db: Session, org_id: UUID) -> None:
         CollectionPlanItem,
         CollectionPlanRevision,
     )
+    from app.models.dispute_resolution import (
+        DisputeCommunication,
+        DisputeEvent,
+        DisputeEvidence,
+        DisputeLineAllocation,
+        DisputeResolutionProposal,
+        InvoiceLineItem,
+    )
+    from app.models.phase_e import (
+        AssistantActionProposal,
+        AssistantConversation,
+        AssistantMessage,
+        AssistantToolExecution,
+        OrderAssessment,
+    )
 
     models_to_delete: list[Any] = [
+        AssistantToolExecution,
+        AssistantActionProposal,
+        AssistantMessage,
+        AssistantConversation,
+        OrderAssessment,
+        DisputeCommunication,
+        DisputeResolutionProposal,
+        DisputeEvent,
+        DisputeEvidence,
+        DisputeLineAllocation,
+        InvoiceLineItem,
         CollectionPlanRevision,
         CollectionGoalAllocation,
         CollectionPlanItem,
@@ -359,6 +386,7 @@ def _delete_demo_org_data_atomic(db: Session, org_id: UUID) -> None:
         AgentToolCall,
         AgentRun,
         WebhookEvent,
+        SimulatedPaymentAttempt,
         PaymentLink,
         MerchantPaymentConfig,
         OutboundMessage,
@@ -1202,9 +1230,7 @@ def _build_demo_workspace_records(
                     f"(₹{inv.outstanding_amount:.2f}) due {inv.due_date.isoformat()}."
                 ),
             }
-            explanation = (
-                f"Review email draft for {cust.display_name} ({inv.invoice_number})."
-            )
+            explanation = f"Review email draft for {cust.display_name} ({inv.invoice_number})."
         elif a_type == "create_collection_task":
             payload = {
                 "task_type": "follow_up",
@@ -1220,9 +1246,7 @@ def _build_demo_workspace_records(
                 "is_partial": True,
                 "supporting_text": "[SYNTHETIC DEMO] Historical manual promise draft for approval.",
             }
-            explanation = (
-                f"Review partial payment commitment for {cust.display_name}."
-            )
+            explanation = f"Review partial payment commitment for {cust.display_name}."
 
         db.add(
             ApprovalRequest(
@@ -1290,7 +1314,53 @@ def _build_demo_workspace_records(
         timezone_name=org.timezone,
     )
 
-    # 12. Ensure one optional sample Collection Goal linked to the upcoming salary obligation
+    # 12. Ensure optional sample Collection Goal & Phase D dispute timelines/line items
+    ensure_demo_sample_scenarios(db, org=org, owner_user=owner_user, request_id=request_id)
+
+    # Compute exact summary strictly from database queries
+    summary = collect_demo_summary(
+        db,
+        organization_id=org.id,
+        predictiq_status=predictiq_status,
+        scored_count=scored_count,
+        drift_alert_count=len(drift_alerts),
+        cashiq_forecast_summary={
+            "total_expected_inflow": cashiq_expected["total_expected_inflow"],
+            "total_upcoming_obligations": cashiq_expected["total_upcoming_obligations"],
+            "projected_net_position": cashiq_expected["projected_net_position"],
+            "no_double_counting_verified": cashiq_expected["no_double_counting_verified"],
+        },
+    )
+    return org, summary
+
+
+def ensure_demo_sample_scenarios(
+    db: Session,
+    *,
+    org: Organization,
+    owner_user: User,
+    request_id: str | None = None,
+) -> dict[str, Any]:
+    """Idempotently attach Phase B/D sample goals, line items & timelines to a demo org.
+
+    Safe for BOTH newly created and existing Sahyadri demo workspaces:
+    - Refuses non-demo organizations strictly.
+    - Never duplicates goals, line items, or events.
+    - Never overwrites user-created goals, invoices, or payments.
+    - Preserves aggregate outstanding/overdue totals identically.
+    """
+    import logging
+
+    logger = logging.getLogger(__name__)
+    if not org.is_demo:
+        return {"skipped": "non_demo_org"}
+
+    today = business_today(org.timezone)
+    created_goal = False
+    enriched_disputes = 0
+    seeded_lines = 0
+
+    # A2: Ensure sample payroll Collection Goal linked to existing salary obligation
     try:
         from app.models.collection_planner import CollectionGoal
         from app.modules.planner.service import create_collection_goal
@@ -1308,40 +1378,190 @@ def _build_demo_workspace_records(
                 .order_by(CashflowObligation.due_date.asc())
                 .limit(1)
             ).scalar_one_or_none()
-            if salary_obl is not None and salary_obl.due_date >= today:
-                create_collection_goal(
-                    db,
-                    organization_id=org.id,
-                    actor_id=owner_user.id,
-                    name="Upcoming Staff Payroll",
-                    purpose="employee_salaries",
-                    target_amount=salary_obl.amount,
-                    deadline=salary_obl.due_date,
-                    opening_cash_source="organization",
-                    linked_obligation_id=salary_obl.id,
-                    strategy="balanced",
-                    notes="Sample planning goal linked to the existing salary expense.",
-                    timezone_name=org.timezone,
-                    request_id=request_id,
-                )
-    except Exception:
-        pass
+            target_amt = salary_obl.amount if salary_obl is not None else DEMO_SALARY_OBLIGATION
+            deadline = (
+                salary_obl.due_date
+                if (salary_obl is not None and salary_obl.due_date >= today)
+                else today + timedelta(days=10)
+            )
+            create_collection_goal(
+                db,
+                organization_id=org.id,
+                actor_id=owner_user.id,
+                name="Employee salaries",
+                purpose="employee_salaries",
+                target_amount=target_amt,
+                deadline=deadline,
+                opening_cash_source="organization",
+                linked_obligation_id=salary_obl.id if salary_obl is not None else None,
+                strategy="balanced",
+                notes="Sample planning goal linked to the existing salary expense.",
+                timezone_name=org.timezone,
+                request_id=request_id,
+            )
+            created_goal = True
 
-    # Compute exact summary strictly from database queries
-    summary = collect_demo_summary(
-        db,
-        organization_id=org.id,
-        predictiq_status=predictiq_status,
-        scored_count=scored_count,
-        drift_alert_count=len(drift_alerts),
-        cashiq_forecast_summary={
-            "total_expected_inflow": cashiq_expected["total_expected_inflow"],
-            "total_upcoming_obligations": cashiq_expected["total_upcoming_obligations"],
-            "projected_net_position": cashiq_expected["projected_net_position"],
-            "no_double_counting_verified": cashiq_expected["no_double_counting_verified"],
-        },
-    )
-    return org, summary
+        # Stage 2.1 Part B: Ensure a realistic positive-gap Collection Planner demo goal
+        existing_gap_goal = db.execute(
+            select(CollectionGoal.id)
+            .where(
+                CollectionGoal.organization_id == org.id,
+                CollectionGoal.name == "Vendor raw material payment",
+            )
+            .limit(1)
+        ).scalar_one_or_none()
+        if existing_gap_goal is None:
+            create_collection_goal(
+                db,
+                organization_id=org.id,
+                actor_id=owner_user.id,
+                name="Vendor raw material payment",
+                purpose="supplier_payment",
+                target_amount=Decimal("500000.00"),
+                deadline=today + timedelta(days=7),
+                opening_cash_source="custom",
+                opening_cash_override=Decimal("200000.00"),
+                strategy="balanced",
+                notes=(
+                    "Sample funding-gap scenario demonstrating customer prioritization, "
+                    "strategy comparison, and disputed-invoice exclusion."
+                ),
+                timezone_name=org.timezone,
+                request_id=request_id,
+            )
+            created_goal = True
+    except Exception:
+        logger.exception("Failed to ensure demo payroll goal for org %s", org.id)
+        db.rollback()
+
+    # Part N: Enrich existing synthetic disputes with line items, events & basis (zero total drift!)
+    try:
+        from app.models.dispute_resolution import DisputeEvent, InvoiceLineItem
+
+        demo_disputes = (
+            db.execute(
+                select(Dispute)
+                .where(Dispute.organization_id == org.id)
+                .order_by(Dispute.created_at.asc())
+            )
+            .scalars()
+            .all()
+        )
+        for d in demo_disputes:
+            has_ev = db.execute(
+                select(DisputeEvent.id)
+                .where(DisputeEvent.organization_id == org.id, DisputeEvent.dispute_id == d.id)
+                .limit(1)
+            ).scalar_one_or_none()
+            if has_ev is None:
+                now = datetime.now(UTC)
+                db.add(
+                    DisputeEvent(
+                        organization_id=org.id,
+                        dispute_id=d.id,
+                        actor_type="customer",
+                        actor_name="Synthetic Buyer",
+                        source="demo_seed",
+                        event_type="dispute_created",
+                        to_status="open",
+                        amount=d.disputed_amount,
+                        summary=f"Payment issue reported: {d.category.replace('_', ' ')}.",
+                        is_customer_visible=True,
+                        created_at=d.created_at,
+                    )
+                )
+                if d.status in {"resolved", "closed"} and d.resolved_at is not None:
+                    db.add(
+                        DisputeEvent(
+                            organization_id=org.id,
+                            dispute_id=d.id,
+                            actor_type="user",
+                            actor_id=owner_user.id,
+                            actor_name=owner_user.full_name,
+                            source="workspace",
+                            event_type="status_changed",
+                            from_status="open",
+                            to_status=d.status,
+                            summary=d.resolution_notes or "Issue resolved after review.",
+                            is_customer_visible=True,
+                            created_at=d.resolved_at,
+                        )
+                    )
+                else:
+                    db.add(
+                        DisputeEvent(
+                            organization_id=org.id,
+                            dispute_id=d.id,
+                            actor_type="system",
+                            actor_name="CollectIQ",
+                            source="system",
+                            event_type="reminders_paused",
+                            summary=(
+                                "Routine reminders paused on this invoice pending issue review."
+                            ),
+                            is_customer_visible=False,
+                            created_at=min(now, d.created_at + timedelta(minutes=2)),
+                        )
+                    )
+                enriched_disputes += 1
+
+            # Seed exact-matching line item on invoices with active disputes when missing
+            if d.invoice_id is not None:
+                has_line = db.execute(
+                    select(InvoiceLineItem.id)
+                    .where(
+                        InvoiceLineItem.organization_id == org.id,
+                        InvoiceLineItem.invoice_id == d.invoice_id,
+                    )
+                    .limit(1)
+                ).scalar_one_or_none()
+                if has_line is None:
+                    inv = db.execute(
+                        select(Invoice).where(
+                            Invoice.id == d.invoice_id,
+                            Invoice.organization_id == org.id,
+                        )
+                    ).scalar_one_or_none()
+                    if inv is not None and inv.total_amount > ZERO:
+                        unit_qty = Decimal("100.000")
+                        unit_price = (inv.total_amount / unit_qty).quantize(Decimal("0.01"))
+                        db.add(
+                            InvoiceLineItem(
+                                organization_id=org.id,
+                                invoice_id=inv.id,
+                                line_number=1,
+                                description="Precision machined auto component lot",
+                                quantity=unit_qty,
+                                unit="pcs",
+                                unit_price=unit_price,
+                                discount_pct=ZERO,
+                                discount_amount=ZERO,
+                                tax_rate_pct=ZERO,
+                                tax_amount=ZERO,
+                                final_line_amount=inv.total_amount,
+                            )
+                        )
+                        seeded_lines += 1
+        db.commit()
+    except Exception:
+        logger.exception("Failed to enrich demo disputes for org %s", org.id)
+        db.rollback()
+
+    seeded_links = 0
+    try:
+        from app.payments.simulator_service import seed_demo_payment_links
+
+        seeded_links = seed_demo_payment_links(db, org=org, owner_id=owner_user.id)
+    except Exception:
+        logger.exception("Failed to seed demo payment links for org %s", org.id)
+        db.rollback()
+
+    return {
+        "created_goal": created_goal,
+        "enriched_disputes": enriched_disputes,
+        "seeded_lines": seeded_lines,
+        "seeded_links": seeded_links,
+    }
 
 
 def collect_demo_summary(
@@ -1420,7 +1640,7 @@ def provision_demo_workspace(
     """Idempotently create (or optionally reset) the authorized user's isolated demo workspace."""
     existing = find_user_demo_org(db, owner_user.id)
     if existing is not None and not reset:
-        # Ensure missing predictions are initialized idempotently on reopen (non-destructive)
+        # Ensure missing predictions & sample goal/dispute timelines idempotently (non-destructive)
         init_res = ensure_model_and_scores_for_org(
             db,
             organization_id=existing.id,
@@ -1428,6 +1648,7 @@ def provision_demo_workspace(
             timezone_name="Asia/Kolkata",
             score_missing_only=True,
         )
+        ensure_demo_sample_scenarios(db, org=existing, owner_user=owner_user, request_id=request_id)
         return (
             existing,
             False,

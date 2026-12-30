@@ -1,12 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { ApiError, apiRequest, getStoredToken, setStoredToken } from "@/services/api";
-import type {
-  AuthResponse,
-  MeResponse,
-  OrganizationSummary,
-  UserSummary,
-} from "@/types/api";
+import type { AuthResponse, MeResponse, OrganizationSummary, UserSummary } from "@/types/api";
 
 interface AuthContextValue {
   user: UserSummary | null;

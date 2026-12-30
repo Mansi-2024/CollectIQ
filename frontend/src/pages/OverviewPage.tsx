@@ -18,7 +18,7 @@ import { LoadDemoWorkspaceCard } from "@/features/demo/DemoWorkspaceControls";
 import { WorkspaceLayout } from "@/layouts/WorkspaceLayout";
 import { apiRequest } from "@/services/api";
 import type { AuditLogItem, ReceivablesOverview } from "@/types/api";
-import { formatINR, formatShortDate } from "@/utils/format";
+import { formatINR, formatINRCompact, formatShortDate } from "@/utils/format";
 
 interface ForecastSnapshot {
   opening_cash?: string | null;
@@ -167,6 +167,23 @@ export function OverviewPage() {
   const shortfallWarnings = Array.isArray(forecast?.liquidity_warnings)
     ? forecast.liquidity_warnings
     : [];
+  const primaryShortfall = shortfallWarnings[0] as
+    | {
+        week: number;
+        message: string;
+        first_shortfall_amount?: string;
+        first_shortfall_date?: string;
+        date?: string;
+        shortfall_amount?: string;
+      }
+    | undefined;
+  const plannerShortfallUrl = primaryShortfall
+    ? `/cashiq?tab=planner&target_amount=${encodeURIComponent(
+        primaryShortfall.first_shortfall_amount ?? primaryShortfall.shortfall_amount ?? "",
+      )}&deadline=${encodeURIComponent(
+        primaryShortfall.first_shortfall_date ?? primaryShortfall.date ?? "",
+      )}&purpose=cash_shortfall&is_net_gap=true`
+    : "/cashiq?tab=planner";
   const movementWarnings = Array.isArray(forecast?.movement_warnings)
     ? forecast.movement_warnings
     : [];
@@ -233,32 +250,47 @@ export function OverviewPage() {
 
       {data && (
         <div className="space-y-5">
-          {/* 4 Primary Financial Summary Metrics (Actual vs Estimate clearly labeled) */}
+          {/* 4 Primary Financial Summary Metrics (2-col compact on mobile, exact full on sm+) */}
           <section
             aria-label="Financial summary"
-            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+            className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4"
           >
             <KpiCard
               label="Total outstanding"
-              value={formatINR(data.total_outstanding)}
+              value={
+                <span title={formatINR(data.total_outstanding)}>
+                  <span className="sm:hidden">{formatINRCompact(data.total_outstanding)}</span>
+                  <span className="hidden sm:inline">{formatINR(data.total_outstanding)}</span>
+                </span>
+              }
               meta={`Actual · ${data.open_invoices_count} open invoices`}
             />
             <KpiCard
               label="Overdue payments"
-              value={formatINR(data.total_overdue)}
+              value={
+                <span title={formatINR(data.total_overdue)}>
+                  <span className="sm:hidden">{formatINRCompact(data.total_overdue)}</span>
+                  <span className="hidden sm:inline">{formatINR(data.total_overdue)}</span>
+                </span>
+              }
               tone={Number(data.total_overdue) > 0 ? "danger" : "default"}
               meta={`Actual · ${data.overdue_invoices_count} overdue bills`}
             />
             <KpiCard
               label="Expected this week"
               value={
-                forecastQuery.isLoading
-                  ? "Loading…"
-                  : forecastQuery.isError
-                    ? "Unavailable"
-                    : expectedThisWeek !== null
-                      ? formatINR(expectedThisWeek)
-                      : "—"
+                forecastQuery.isLoading ? (
+                  "Loading…"
+                ) : forecastQuery.isError ? (
+                  "Unavailable"
+                ) : expectedThisWeek !== null ? (
+                  <span title={formatINR(expectedThisWeek)}>
+                    <span className="sm:hidden">{formatINRCompact(expectedThisWeek)}</span>
+                    <span className="hidden sm:inline">{formatINR(expectedThisWeek)}</span>
+                  </span>
+                ) : (
+                  "—"
+                )
               }
               tone="primary"
               meta={
@@ -267,17 +299,30 @@ export function OverviewPage() {
                   : forecastQuery.isError
                     ? "Could not load estimate"
                     : expectedThisWeek !== null
-                      ? "Estimate · based on payment timing"
-                      : "Add invoices to see weekly estimate"
+                      ? "Estimate · payment timing"
+                      : "Add invoices for estimate"
               }
             />
             <KpiCard
               label="Available cash"
-              value={hasAvailableCash ? formatINR(organization?.available_cash) : "Not set"}
+              value={
+                hasAvailableCash ? (
+                  <span title={formatINR(organization?.available_cash)}>
+                    <span className="sm:hidden">
+                      {formatINRCompact(organization?.available_cash)}
+                    </span>
+                    <span className="hidden sm:inline">
+                      {formatINR(organization?.available_cash)}
+                    </span>
+                  </span>
+                ) : (
+                  "Not set"
+                )
+              }
               tone={hasAvailableCash ? "default" : "warning"}
               meta={
                 hasAvailableCash ? (
-                  "Recorded balance for cash planning"
+                  "Recorded balance"
                 ) : (
                   <Link to="/cashiq" className="font-medium text-[#2563EB] hover:underline">
                     Enter balance in Cash Flow
@@ -287,19 +332,27 @@ export function OverviewPage() {
             />
           </section>
 
-          {/* Contextual Cash Shortfall Alert — ONLY for real negative balance shortfalls */}
+          {/* Contextual Cash Shortfall Alert — restrained amber treatment */}
           {shortfallWarnings.length > 0 ? (
             <InsightPanel
-              tone="danger"
+              tone="warning"
               title="You may run short of cash"
               action={
-                <Link
-                  to="/cashiq?tab=planner"
-                  className="inline-flex items-center gap-1 rounded-md border border-[#FECACA] bg-white px-3 py-1.5 text-xs font-medium text-[#991B1B] hover:bg-[#FEF2F2]"
-                >
-                  Plan a collection goal
-                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    to={plannerShortfallUrl}
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-[#FCD34D] bg-white px-3 py-1.5 text-xs font-medium text-[#92400E] hover:bg-[#FFFBEB]"
+                  >
+                    Plan collection
+                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                  </Link>
+                  <Link
+                    to="/cashiq"
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#475569] hover:text-[#0F172A]"
+                  >
+                    View cash flow
+                  </Link>
+                </div>
               }
             >
               {shortfallWarnings[0]?.message} Review overdue invoices and upcoming expenses to plan
@@ -415,9 +468,11 @@ export function OverviewPage() {
                               <td className="px-5 py-3 text-right">
                                 <Link
                                   to={item.target_route}
-                                  className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#2563EB] hover:border-[#2563EB] hover:bg-[#EFF6FF]"
+                                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#2563EB] hover:border-[#2563EB] hover:bg-[#EFF6FF]"
                                 >
-                                  {ACTION_LABEL_MAP[item.action_type] ?? "Review"}
+                                  {ACTION_LABEL_MAP[item.action_type] === "Approve or decline"
+                                    ? "Review"
+                                    : (ACTION_LABEL_MAP[item.action_type] ?? "Review")}
                                 </Link>
                               </td>
                             </tr>
@@ -448,6 +503,16 @@ export function OverviewPage() {
                       <ArrowRight className="h-3.5 w-3.5 text-[#94A3B8]" aria-hidden="true" />
                     </Link>
                   )}
+                  <Link
+                    to="/check-before-selling"
+                    className="flex items-center justify-between gap-3 py-3 hover:text-[#2563EB]"
+                  >
+                    <span className="flex items-center gap-2.5 font-medium text-[#0F172A]">
+                      <Target className="h-4 w-4 text-[#2563EB]" aria-hidden="true" />
+                      Check a new order
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5 text-[#94A3B8]" aria-hidden="true" />
+                  </Link>
                   {canWrite && (
                     <Link
                       to="/payments"

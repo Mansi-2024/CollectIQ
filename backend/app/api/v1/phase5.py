@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Header, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, Request, Response, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -177,6 +177,9 @@ class PortalDisputeRequest(BaseModel):
     invoice_id: UUID
     category: str = Field(default="quantity_mismatch", max_length=48)
     description: str = Field(min_length=5, max_length=1000)
+    disputed_quantity: Decimal | None = Field(default=None, gt=Decimal("0"))
+    claimed_amount: Decimal | None = Field(default=None, gt=Decimal("0"))
+    invoice_line_item_id: UUID | None = None
 
 
 class PortalClarificationRequest(BaseModel):
@@ -356,6 +359,11 @@ def portal_commitment_route(
     )
 
 
+class PortalProposalResponseRequest(BaseModel):
+    decision: str = Field(min_length=4, max_length=16)
+    note: str = Field(default="", max_length=500)
+
+
 @router.post("/portal/disputes", status_code=status.HTTP_201_CREATED)
 def portal_dispute_route(
     request: Request,
@@ -372,6 +380,58 @@ def portal_dispute_route(
         invoice_id=payload.invoice_id,
         category=payload.category,
         description=payload.description,
+        disputed_quantity=payload.disputed_quantity,
+        claimed_amount=payload.claimed_amount,
+        invoice_line_item_id=payload.invoice_line_item_id,
+    )
+
+
+@router.post("/portal/disputes/{dispute_id}/evidence", status_code=status.HTTP_201_CREATED)
+async def portal_dispute_evidence_route(
+    dispute_id: UUID,
+    request: Request,
+    file: UploadFile = File(...),
+    checklist_key: str = Form(default="other"),
+    x_portal_token: str | None = Header(default=None, alias="X-Portal-Token"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    from app.modules.portal.service import upload_portal_dispute_evidence
+
+    _check_portal_rate_limit(request)
+    org_id, cust_id, _ = verify_portal_token(db, _extract_portal_token(x_portal_token))
+    content = await file.read()
+    return upload_portal_dispute_evidence(
+        db,
+        org_id=org_id,
+        customer_id=cust_id,
+        dispute_id=dispute_id,
+        filename=file.filename or "evidence",
+        content=content,
+        checklist_key=checklist_key,
+    )
+
+
+@router.post("/portal/disputes/{dispute_id}/proposals/{proposal_id}/respond")
+def portal_proposal_respond_route(
+    dispute_id: UUID,
+    proposal_id: UUID,
+    request: Request,
+    payload: PortalProposalResponseRequest,
+    x_portal_token: str | None = Header(default=None, alias="X-Portal-Token"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    from app.modules.portal.service import respond_portal_proposal
+
+    _check_portal_rate_limit(request)
+    org_id, cust_id, _ = verify_portal_token(db, _extract_portal_token(x_portal_token))
+    return respond_portal_proposal(
+        db,
+        org_id=org_id,
+        customer_id=cust_id,
+        dispute_id=dispute_id,
+        proposal_id=proposal_id,
+        decision=payload.decision,
+        note=payload.note,
     )
 
 

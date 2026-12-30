@@ -52,6 +52,7 @@ class PromiseExtraction(ExtractionModel):
     date_derivation_note: str | None = None
     is_partial: bool | None = None
     is_conditional: bool = False
+    promise_expression: str | None = None
     confidence: float = Field(ge=0.0, le=1.0, default=0.5)
     requires_human_review: bool = True
     supporting_text: str | None = None
@@ -61,8 +62,17 @@ class PromiseExtraction(ExtractionModel):
 
 class DisputeExtraction(ExtractionModel):
     category: str
+    categories: list[str] = Field(default_factory=list)
     explanation: str
     disputed_amount: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    explicit_disputed_amount: Decimal | None = Field(
+        default=None, gt=0, max_digits=14, decimal_places=2
+    )
+    disputed_quantity: Decimal | None = Field(default=None, gt=0)
+    total_quantity_mentioned: Decimal | None = Field(default=None, gt=0)
+    requested_resolution: str | None = None
+    evidence_provided: bool = False
+    supporting_text: str | None = None
     confidence: float = Field(ge=0.0, le=1.0, default=0.5)
     requires_human_review: bool = True
 

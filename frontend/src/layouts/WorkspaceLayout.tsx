@@ -23,6 +23,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { GlobalSearch } from "@/components/ui/GlobalSearch";
 import { useAuth } from "@/features/auth/AuthContext";
+import { AskCollectIQWidget } from "@/features/assistant/AskCollectIQWidget";
 import { DemoWorkspaceBanner } from "@/features/demo/DemoWorkspaceControls";
 import { apiRequest } from "@/services/api";
 
@@ -38,7 +39,7 @@ const PRIMARY_NAV = [
     to: "/customers",
     label: "Customers",
     icon: Users,
-    match: ["/customers", "/customeriq"],
+    match: ["/customers", "/customeriq", "/check-before-selling"],
   },
   {
     to: "/collections",
@@ -185,7 +186,10 @@ export function WorkspaceLayout({
           }`}
         >
           <span className="flex min-w-0 items-center gap-[14px]">
-            <Icon className="h-[20px] w-[20px] shrink-0 [@media(min-height:800px)]:h-[22px] [@media(min-height:800px)]:w-[22px]" aria-hidden="true" />
+            <Icon
+              className="h-[20px] w-[20px] shrink-0 [@media(min-height:800px)]:h-[22px] [@media(min-height:800px)]:w-[22px]"
+              aria-hidden="true"
+            />
             {!isRail && <span className="truncate leading-none">{label}</span>}
           </span>
           {!isRail && to === "/collections" && pendingApprovals > 0 && (
@@ -213,14 +217,11 @@ export function WorkspaceLayout({
             </div>
             {!isRail && (
               <div className="min-w-0">
-                <span className="block font-heading text-[21px] leading-tight font-semibold tracking-tight text-[#0F172A]">
+                <span className="block font-heading text-[20px] leading-tight font-bold tracking-tight text-[#0F172A]">
                   CollectIQ
                 </span>
-                <span
-                  title={organization?.name ?? "Workspace"}
-                  className="block truncate text-xs text-[#64748B]"
-                >
-                  {organization?.name ?? "Workspace"}
+                <span className="block text-[11px] font-medium text-[#64748B]">
+                  Receivables &amp; Cash Flow
                 </span>
               </div>
             )}
@@ -280,10 +281,7 @@ export function WorkspaceLayout({
 
           {!isRail && (
             <div className="mt-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs">
-              <p
-                title={organization?.name}
-                className="truncate font-semibold text-[#0F172A]"
-              >
+              <p title={organization?.name} className="truncate font-semibold text-[#0F172A]">
                 {organization?.name}
               </p>
               <p className="truncate text-[11px] text-[#64748B] capitalize">
@@ -300,7 +298,7 @@ export function WorkspaceLayout({
     <div className="flex min-h-screen bg-[#F8FAFC] text-[#0F172A]">
       <aside
         className={`hidden shrink-0 border-r border-[#E2E8F0] transition-[width] duration-150 lg:sticky lg:top-0 lg:block lg:h-screen ${
-          collapsed ? "w-16" : "w-56"
+          collapsed ? "w-[72px]" : "w-[248px]"
         }`}
       >
         {renderSidebar(false)}
@@ -335,7 +333,7 @@ export function WorkspaceLayout({
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
-                className="flex min-w-0 items-center gap-2 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs text-[#64748B] transition-colors hover:border-[#CBD5E1] hover:text-[#0F172A] focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:outline-none sm:w-64"
+                className="flex min-w-0 items-center gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs text-[#64748B] transition-colors hover:border-[#CBD5E1] hover:text-[#0F172A] focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:outline-none sm:w-72 md:w-80"
                 aria-label="Search customers and invoices"
               >
                 <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -486,22 +484,23 @@ export function WorkspaceLayout({
             )}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
-                <h1 className="font-heading text-lg font-bold tracking-tight text-[#0F172A] sm:text-xl">
+                <h1 className="font-heading text-[22px] font-semibold tracking-tight text-[#0F172A] sm:text-[24px]">
                   {title}
                 </h1>
-                {subtitle && <p className="mt-0.5 text-xs text-[#64748B]">{subtitle}</p>}
+                {subtitle && <p className="mt-0.5 text-[13px] text-[#64748B]">{subtitle}</p>}
               </div>
               {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
             </div>
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 sm:px-6 lg:px-8">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 pb-24 sm:px-6 sm:pb-20 lg:pl-8 lg:pr-[78px]">
           {children}
         </main>
       </div>
 
       <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
+      <AskCollectIQWidget />
     </div>
   );
 }

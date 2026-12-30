@@ -13,6 +13,9 @@ const OverviewPage = lazy(() =>
 const CustomersPage = lazy(() =>
   import("@/pages/CustomersPage").then((m) => ({ default: m.CustomersPage })),
 );
+const CheckBeforeSellingPage = lazy(() =>
+  import("@/pages/CheckBeforeSellingPage").then((m) => ({ default: m.CheckBeforeSellingPage })),
+);
 const InvoicesPage = lazy(() =>
   import("@/pages/InvoicesPage").then((m) => ({ default: m.InvoicesPage })),
 );
@@ -58,6 +61,9 @@ const MsmeProtectionPage = lazy(() =>
 const PortalPage = lazy(() =>
   import("@/pages/PortalPage").then((m) => ({ default: m.PortalPage })),
 );
+const CheckoutPage = lazy(() =>
+  import("@/pages/CheckoutPage").then((m) => ({ default: m.CheckoutPage })),
+);
 const ReconciliationPage = lazy(() =>
   import("@/pages/ReconciliationPage").then((m) => ({ default: m.ReconciliationPage })),
 );
@@ -67,9 +73,7 @@ const SettingsPage = lazy(() =>
 const ReportsPage = lazy(() =>
   import("@/pages/ReportsPage").then((m) => ({ default: m.ReportsPage })),
 );
-const HelpPage = lazy(() =>
-  import("@/pages/HelpPage").then((m) => ({ default: m.HelpPage })),
-);
+const HelpPage = lazy(() => import("@/pages/HelpPage").then((m) => ({ default: m.HelpPage })));
 
 function RouteFallback() {
   return (
@@ -100,6 +104,7 @@ function AppRoutes() {
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/terms" element={<TermsPage />} />
           <Route path="/portal/:token" element={<PortalPage />} />
+          <Route path="/pay/:token" element={<CheckoutPage />} />
           <Route path="/login" element={<AuthPage />} />
           <Route path="/register" element={<AuthPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -113,6 +118,7 @@ function AppRoutes() {
       <Routes>
         <Route path="/" element={<OverviewPage />} />
         <Route path="/customers" element={<CustomersPage />} />
+        <Route path="/check-before-selling" element={<CheckBeforeSellingPage />} />
         <Route path="/invoices" element={<InvoicesPage />} />
         <Route path="/payments" element={<PaymentsPage />} />
         <Route path="/collections" element={<CollectionsPage />} />
@@ -128,6 +134,7 @@ function AppRoutes() {
         <Route path="/msme-protection" element={<MsmeProtectionPage />} />
         <Route path="/reconciliation" element={<ReconciliationPage />} />
         <Route path="/portal/:token" element={<PortalPage />} />
+        <Route path="/pay/:token" element={<CheckoutPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/help" element={<HelpPage />} />

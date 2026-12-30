@@ -88,6 +88,28 @@ const BADGE_MAP: Record<string, { label: string; classes: string }> = {
   fulfilled: { label: "Paid", classes: "bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]" },
   resolved: { label: "Resolved", classes: "bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]" },
   completed: { label: "Done", classes: "bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]" },
+  achieved: { label: "Fully funded", classes: "bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]" },
+  fully_funded: { label: "Fully funded", classes: "bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]" },
+  projected_covered: {
+    label: "Projected to be covered",
+    classes: "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]",
+  },
+  on_track: {
+    label: "Promised (unverified)",
+    classes: "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]",
+  },
+  partially_funded: {
+    label: "Partially funded",
+    classes: "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]",
+  },
+  plan_required: {
+    label: "Collection plan required",
+    classes: "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]",
+  },
+  needs_attention: {
+    label: "Collection plan required",
+    classes: "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]",
+  },
   connected: { label: "Connected", classes: "bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]" },
   active: { label: "Active", classes: "bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]" },
   low: { label: "Low risk", classes: "bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]" },

@@ -250,7 +250,7 @@ export function InsightPanel({
   return (
     <div
       role={tone === "danger" ? "alert" : "status"}
-      className={`flex flex-wrap items-start justify-between gap-3 rounded-lg border px-4 py-3 text-xs ${styles.box}`}
+      className={`flex flex-col gap-3 rounded-lg border px-4 py-3 text-xs sm:flex-row sm:items-start sm:justify-between ${styles.box}`}
     >
       <div className="flex min-w-0 flex-1 items-start gap-2.5">
         {styles.icon}

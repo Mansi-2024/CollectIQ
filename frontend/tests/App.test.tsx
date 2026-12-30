@@ -28,7 +28,7 @@ describe("CollectIQ authenticated workspace shell", () => {
   it("renders public CollectIQ marketing homepage when unauthenticated", () => {
     renderApp();
     expect(
-      screen.getByText(/Know who will pay late before it affects your business\./i),
+      screen.getByText(/Know who to follow up with before cash runs short\./i),
     ).toBeInTheDocument();
     expect(screen.getAllByText("Import existing invoices").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("Understand customer replies").length).toBeGreaterThanOrEqual(1);
@@ -113,7 +113,9 @@ describe("CollectIQ authenticated workspace shell", () => {
     expect(screen.getByRole("link", { name: "Reports" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Settings" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Help" })).toBeInTheDocument();
-    expect(screen.queryByText(/PredictIQ|CustomerIQ|AgentIQ|RecoverIQ|CashIQ/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/PredictIQ|CustomerIQ|AgentIQ|RecoverIQ|CashIQ/),
+    ).not.toBeInTheDocument();
   }, 15000);
 
   it("renders read-only RecoverIQ env status panel with no secret inputs and verifies connectivity", async () => {

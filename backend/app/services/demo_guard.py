@@ -66,3 +66,39 @@ def assert_not_demo_for_external_payment(db: Session, organization_id: UUID) -> 
             code="DEMO_PAYMENT_DISABLED",
             status_code=403,
         )
+
+
+def assert_demo_for_simulator_payment(db: Session, organization_id: UUID) -> None:
+    """Enforce strict safety guards on every payment simulator operation.
+
+    Simulator payments are NEVER allowed:
+    - when `ENABLE_PAYMENT_SIMULATOR` is false
+    - when `PAYMENT_MODE` is not `test` (rejects `live`)
+    - inside non-demo (real business) organizations
+    """
+    settings = get_settings()
+    if settings.payment_provider.strip().lower() != "simulator":
+        raise CollectIQError(
+            "Payment simulator is not the active provider (PAYMENT_PROVIDER must be 'simulator').",
+            code="SIMULATOR_PROVIDER_INACTIVE",
+            status_code=403,
+        )
+    if not settings.enable_payment_simulator:
+        raise CollectIQError(
+            "Payment simulator is disabled on this server (ENABLE_PAYMENT_SIMULATOR=false).",
+            code="SIMULATOR_DISABLED",
+            status_code=403,
+        )
+    if settings.payment_mode != "test":
+        raise CollectIQError(
+            "Payment simulator is strictly forbidden outside test mode (PAYMENT_MODE='test').",
+            code="SIMULATOR_LIVE_MODE_FORBIDDEN",
+            status_code=403,
+        )
+    # Demo-only restriction is mandatory regardless of PAYMENT_SIMULATOR_DEMO_ONLY flag
+    if not is_demo_organization(db, organization_id):
+        raise CollectIQError(
+            "Simulated payments are only permitted inside isolated synthetic demo workspaces.",
+            code="SIMULATOR_DEMO_ONLY",
+            status_code=403,
+        )

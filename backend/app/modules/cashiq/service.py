@@ -228,17 +228,55 @@ def compute_cashflow_forecast(
     active_commitments = get_active_commitments_by_invoice(
         db, organization_id=organization_id, timezone_name=timezone_name
     )
-    disputed_invoice_ids = {
-        row[0]
-        for row in db.execute(
-            select(Dispute.invoice_id).where(
+    active_dispute_rows = (
+        db.execute(
+            select(Dispute).where(
                 Dispute.organization_id == organization_id,
                 Dispute.invoice_id.is_not(None),
-                Dispute.status.in_(["open", "under_investigation", "waiting_for_customer"]),
+                Dispute.status.in_(
+                    [
+                        "open",
+                        "needs_review",
+                        "waiting_for_evidence",
+                        "under_investigation",
+                        "resolution_proposed",
+                        "waiting_for_customer",
+                        "partially_resolved",
+                        "reopened",
+                    ]
+                ),
             )
-        ).all()
-        if row[0] is not None
-    }
+        )
+        .scalars()
+        .all()
+    )
+    disputed_invoice_ids = {d.invoice_id for d in active_dispute_rows if d.invoice_id is not None}
+    disputed_by_inv: dict[UUID, Decimal] = {}
+    for d_row in active_dispute_rows:
+        if d_row.invoice_id is None:
+            continue
+        dv = (
+            d_row.confirmed_disputed_amount
+            if d_row.confirmed_disputed_amount is not None
+            else d_row.disputed_amount
+        )
+        if dv is not None:
+            disputed_by_inv[d_row.invoice_id] = disputed_by_inv.get(
+                d_row.invoice_id, ZERO
+            ) + to_money(dv)
+    dispute_under_amt = ZERO
+    dispute_eligible_undisp = ZERO
+    dispute_pending_unknown = ZERO
+    for inv_d, _cn in open_invoices:
+        if inv_d.id in disputed_invoice_ids:
+            bal_d = to_money(inv_d.outstanding_amount)
+            claimed_d = disputed_by_inv.get(inv_d.id)
+            if claimed_d is not None:
+                clamped = min(bal_d, claimed_d)
+                dispute_under_amt += clamped
+                dispute_eligible_undisp += max(ZERO, bal_d - clamped)
+            else:
+                dispute_pending_unknown += bal_d
     used_model_count = 0
     promise_adjusted_count = 0
     disputed_flagged_count = 0
@@ -308,9 +346,7 @@ def compute_cashflow_forecast(
             committed_slice = min(bal, (raw_rem * rel_score).quantize(Decimal("0.01")))
             if committed_slice > ZERO and c.expected_payment_date is not None:
                 c_shift = (
-                    0
-                    if scenario_key == "expected"
-                    else (-2 if scenario_key == "optimistic" else 7)
+                    0 if scenario_key == "expected" else (-2 if scenario_key == "optimistic" else 7)
                 )
                 commitment_arrival = max(today, c.expected_payment_date + timedelta(days=c_shift))
                 promise_adjusted_count += 1
@@ -458,6 +494,7 @@ def compute_cashflow_forecast(
         "peak_shortfall_date": proj["peak_shortfall_date"],
         "peak_shortfall_amount": proj["peak_shortfall_amount"],
         "first_shortfall_date": proj["first_shortfall_date"],
+        "first_shortfall_amount": proj["first_shortfall_amount"],
         "recommended_collection_deadline": proj["recommended_collection_deadline"],
         "intraweek_shortfall_detected": proj["intraweek_shortfall_detected"],
         "projected_net_position": projected_net_position,
@@ -466,6 +503,16 @@ def compute_cashflow_forecast(
         "prediction_init_needed": len(open_invoices) > 0 and used_model_count < len(open_invoices),
         "invoices_promise_adjusted": promise_adjusted_count,
         "invoices_disputed_delayed": disputed_flagged_count,
+        "dispute_impact": {
+            "affected_invoices_count": disputed_flagged_count,
+            "under_dispute_amount": f"{dispute_under_amt:.2f}",
+            "eligible_undisputed_amount": f"{dispute_eligible_undisp:.2f}",
+            "pending_resolution_unknown_amount": f"{dispute_pending_unknown:.2f}",
+            "note": (
+                "Disputed invoices are delayed conservatively in timing forecasts. "
+                "Undisputed amounts are not guaranteed incoming cash."
+            ),
+        },
         "no_double_counting_verified": conservation_check,
         "reconciliation_verified": proj["reconciliation_verified"],
         "weekly_forecast": proj["weekly_forecast"],

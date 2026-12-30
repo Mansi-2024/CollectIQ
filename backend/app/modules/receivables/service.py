@@ -621,6 +621,17 @@ def _apply_allocations(
                 ga.verified_received_amount = to_money(ga.verified_received_amount + take)
                 rem_credit = to_money(rem_credit - take)
 
+        from app.modules.disputes.service import record_payment_on_disputed_invoice
+
+        record_payment_on_disputed_invoice(
+            db,
+            organization_id=payment.organization_id,
+            invoice_id=invoice.id,
+            amount=alloc_amt,
+            is_reversal=False,
+            actor_id=actor_id,
+        )
+
     recalculate_payment_totals(db, payment)
 
 
@@ -881,6 +892,16 @@ def reverse_payment(
             .with_for_update()
         ).scalar_one()
         recalculate_invoice_and_save(db, inv, timezone_name=timezone_name)
+        from app.modules.disputes.service import record_payment_on_disputed_invoice
+
+        record_payment_on_disputed_invoice(
+            db,
+            organization_id=organization_id,
+            invoice_id=inv_id,
+            amount=reversed_by_inv.get(inv_id, ZERO),
+            is_reversal=True,
+            actor_id=actor_id,
+        )
 
     payment.status = PaymentStatus.REVERSED.value
     payment.allocated_amount = ZERO

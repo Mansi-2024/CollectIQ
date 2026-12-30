@@ -63,6 +63,13 @@ interface ForecastResponse {
   eventual_recovery_note?: string;
   invoices_promise_adjusted?: number;
   invoices_disputed_delayed?: number;
+  dispute_impact?: {
+    affected_invoices_count: number;
+    under_dispute_amount: string;
+    eligible_undisputed_amount: string;
+    pending_resolution_unknown_amount: string;
+    note: string;
+  };
   total_outstanding_receivables: string;
   total_expected_inflow: string;
   beyond_horizon_inflow: string;
@@ -492,16 +499,18 @@ export function CashIQPage() {
               ))}
             </div>
           )}
-          <Select
-            aria-label="Forecast horizon"
-            value={String(horizonWeeks)}
-            onChange={(e) => setHorizonWeeks(Number(e.target.value) as 4 | 8 | 12)}
-            className="w-28 py-1.5 text-xs"
-          >
-            <option value="4">4 weeks</option>
-            <option value="8">8 weeks</option>
-            <option value="12">12 weeks</option>
-          </Select>
+          <div className="w-28 shrink-0">
+            <Select
+              aria-label="Forecast horizon"
+              value={String(horizonWeeks)}
+              onChange={(e) => setHorizonWeeks(Number(e.target.value) as 4 | 8 | 12)}
+              className="py-1.5 text-xs"
+            >
+              <option value="4">4 weeks</option>
+              <option value="8">8 weeks</option>
+              <option value="12">12 weeks</option>
+            </Select>
+          </div>
           {canWrite && (
             <Button
               variant="primary"
@@ -578,7 +587,7 @@ export function CashIQPage() {
                     }
                     meta={
                       data.opening_cash_status === "provided"
-                        ? `Resolution: ${data.precision ?? "weekly"}`
+                        ? "Recorded balance for planning"
                         : "Enter opening cash in shortfall planner"
                     }
                   />
@@ -587,17 +596,24 @@ export function CashIQPage() {
                     value={formatINR(data.total_expected_inflow)}
                     tone="primary"
                     meta={
-                      <span className="inline-flex items-center gap-1">
-                        <CheckCircle2
-                          className={`h-3.5 w-3.5 ${
-                            data.no_double_counting_verified ? "text-[#16A34A]" : "text-[#DC2626]"
-                          }`}
-                          aria-hidden="true"
-                        />
-                        {data.no_double_counting_verified
-                          ? "No double-counting verified"
-                          : "Check conservation"}
-                      </span>
+                      data.dispute_impact && data.dispute_impact.affected_invoices_count > 0 ? (
+                        <span>
+                          Est. · includes {formatINR(data.dispute_impact.under_dispute_amount)}{" "}
+                          under review
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1">
+                          <CheckCircle2
+                            className={`h-3.5 w-3.5 ${
+                              data.no_double_counting_verified ? "text-[#047857]" : "text-[#B91C1C]"
+                            }`}
+                            aria-hidden="true"
+                          />
+                          {data.no_double_counting_verified
+                            ? "Estimate · no double counting"
+                            : "Check conservation"}
+                        </span>
+                      )
                     }
                   />
                   <KpiCard
@@ -623,14 +639,18 @@ export function CashIQPage() {
                     }
                     meta={
                       data.peak_shortfall_amount && Number(data.peak_shortfall_amount) > 0
-                        ? `Max shortage: ${formatINR(data.peak_shortfall_amount)}${data.first_shortfall_date ? ` (${formatShortDate(data.first_shortfall_date)})` : ""}`
+                        ? `Peak shortage: ${formatINR(data.peak_shortfall_amount)}${
+                            data.peak_shortfall_date || data.minimum_balance_date
+                              ? ` (${formatShortDate(data.peak_shortfall_date ?? data.minimum_balance_date)})`
+                              : ""
+                          }`
                         : `Beyond ${horizonWeeks}w: ${formatINR(data.beyond_horizon_inflow)}`
                     }
                   />
                 </section>
 
                 {data.liquidity_warnings.length > 0 && (
-                  <InsightPanel tone="danger" title="You may run short of cash">
+                  <InsightPanel tone="warning" title="You may run short of cash">
                     <ul className="list-disc space-y-0.5 pl-4">
                       {data.liquidity_warnings.slice(0, 4).map((w) => (
                         <li key={w.week}>{w.message}</li>
@@ -659,6 +679,23 @@ export function CashIQPage() {
                       </ul>
                     </InsightPanel>
                   )}
+
+                {data.dispute_impact && data.dispute_impact.affected_invoices_count > 0 && (
+                  <InsightPanel
+                    tone="warning"
+                    title="Open payment issues affecting forecast timing"
+                  >
+                    {data.dispute_impact.affected_invoices_count} invoice(s) delayed conservatively:{" "}
+                    <strong>{formatINR(data.dispute_impact.under_dispute_amount)}</strong> under
+                    dispute,{" "}
+                    <strong>{formatINR(data.dispute_impact.eligible_undisputed_amount)}</strong>{" "}
+                    eligible undisputed
+                    {Number(data.dispute_impact.pending_resolution_unknown_amount) > 0
+                      ? `, ${formatINR(data.dispute_impact.pending_resolution_unknown_amount)} awaiting amount review`
+                      : ""}
+                    . {data.dispute_impact.note}
+                  </InsightPanel>
+                )}
 
                 <Card>
                   <SectionHeader

@@ -13,6 +13,7 @@ from app.models.agent_recovery import (
     OutboundMessage,
     PaymentCommitment,
     PaymentLink,
+    SimulatedPaymentAttempt,
     WebhookEvent,
 )
 from app.models.collection_planner import (
@@ -21,6 +22,14 @@ from app.models.collection_planner import (
     CollectionPlan,
     CollectionPlanItem,
     CollectionPlanRevision,
+)
+from app.models.dispute_resolution import (
+    DisputeCommunication,
+    DisputeEvent,
+    DisputeEvidence,
+    DisputeLineAllocation,
+    DisputeResolutionProposal,
+    InvoiceLineItem,
 )
 from app.models.intelligence import (
     CashflowObligation,
@@ -32,6 +41,13 @@ from app.models.intelligence import (
     RiskPrediction,
 )
 from app.models.operations import AuditLog, ImportJob
+from app.models.phase_e import (
+    AssistantActionProposal,
+    AssistantConversation,
+    AssistantMessage,
+    AssistantToolExecution,
+    OrderAssessment,
+)
 from app.models.receivables import CreditNote, Customer, Invoice, Payment, PaymentAllocation
 from app.models.tenancy import Membership, Organization, User
 
@@ -39,6 +55,10 @@ __all__ = [
     "AgentRun",
     "AgentToolCall",
     "ApprovalRequest",
+    "AssistantActionProposal",
+    "AssistantConversation",
+    "AssistantMessage",
+    "AssistantToolExecution",
     "AuditLog",
     "CashflowObligation",
     "CollectionGoal",
@@ -56,14 +76,21 @@ __all__ = [
     "CustomerExternalIdentifier",
     "CustomerPaymentProfile",
     "Dispute",
+    "DisputeCommunication",
+    "DisputeEvent",
+    "DisputeEvidence",
+    "DisputeLineAllocation",
+    "DisputeResolutionProposal",
     "ForecastRun",
     "ImportJob",
     "ImportRowError",
     "Invoice",
+    "InvoiceLineItem",
     "MarketingLead",
     "Membership",
     "MerchantPaymentConfig",
     "ModelVersion",
+    "OrderAssessment",
     "Organization",
     "OutboundMessage",
     "Payment",
@@ -71,6 +98,7 @@ __all__ = [
     "PaymentCommitment",
     "PaymentLink",
     "RiskPrediction",
+    "SimulatedPaymentAttempt",
     "User",
     "WebhookEvent",
 ]

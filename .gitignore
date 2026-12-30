@@ -45,6 +45,9 @@ pnpm-debug.log*
 *.db
 *.log
 logs/
+# Private local evidence uploads & temp runtime
+.private_evidence/
+private_evidence/
 tmp/
 .tmp/
 local-data/

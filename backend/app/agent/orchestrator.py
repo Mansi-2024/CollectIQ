@@ -376,41 +376,36 @@ def approve_and_execute_request(
                 raise CollectIQError(
                     "customer_id required to create dispute.", code="MISSING_CUSTOMER"
                 )
+            from app.modules.disputes.service import create_dispute
+
             d_amt = (
                 to_money(Decimal(str(payload["disputed_amount"])))
                 if payload.get("disputed_amount")
                 else None
             )
-            dispute = Dispute(
+            d_qty = (
+                Decimal(str(payload["disputed_quantity"]))
+                if payload.get("disputed_quantity")
+                else None
+            )
+            dispute = create_dispute(
+                db,
                 organization_id=organization_id,
+                actor_id=reviewer_id,
                 customer_id=req.customer_id,
                 invoice_id=req.invoice_id,
                 message_id=UUID(payload["message_id"]) if payload.get("message_id") else None,
                 category=str(payload.get("category", "general_invoice_dispute")),
+                categories=payload.get("categories"),
                 description=str(payload.get("description", req.explanation)),
                 disputed_amount=d_amt,
+                disputed_quantity=d_qty,
+                requested_resolution=payload.get("requested_resolution"),
                 priority=str(payload.get("priority", "high")),
-                status="open",
                 pause_reminders=bool(payload.get("pause_reminders", True)),
+                source_channel="customer_message",
+                request_id=request_id,
             )
-            db.add(dispute)
-            db.flush()
-            # Automatically pause open reminders on the affected invoice ONLY (not whole customer)
-            if dispute.pause_reminders and req.invoice_id is not None:
-                tasks = (
-                    db.execute(
-                        select(CollectionTask).where(
-                            CollectionTask.organization_id == organization_id,
-                            CollectionTask.invoice_id == req.invoice_id,
-                            CollectionTask.status == "open",
-                        )
-                    )
-                    .scalars()
-                    .all()
-                )
-                for task in tasks:
-                    task.status = "paused"
-                    task.paused_reason = f"Paused due to open dispute ({dispute.category})"
             result = {
                 "created_dispute_id": str(dispute.id),
                 "pause_reminders": dispute.pause_reminders,

@@ -70,8 +70,16 @@ SYSTEM_PROMPT_ANALYZE = (
     "the remaining balance from context). Never treat already-paid historical claims or refusals "
     "as future payment promises. Always set requires_human_review to true. "
     "Extract ALL intents (multi-intent supported), language (english/hindi/marathi/hinglish), "
-    "payment commitments, disputes, invoice references, uncertainty notes, and recommended next "
-    "action. Return ONLY valid JSON matching the requested schema."
+    "payment commitments, disputes (with category from damaged_goods/quantity_mismatch/"
+    "missing_items/pricing_mismatch/quality_complaint/incorrect_invoice/tax_discrepancy/"
+    "discount_disagreement/delivery_delay/duplicate_invoice/payment_already_made/"
+    "missing_documents/product_return_request/service_dissatisfaction/other, disputed_quantity, "
+    "total_quantity_mentioned, explicit_disputed_amount if explicitly stated ONLY, "
+    "requested_resolution, evidence_provided, supporting_text), invoice references, "
+    "uncertainty notes, and recommended next action. "
+    "NEVER calculate disputed amounts from unit prices or totals inside the LLM; "
+    "leave explicit_disputed_amount and disputed_amount null if not stated directly. "
+    "Return ONLY valid JSON matching the requested schema."
 )
 
 
@@ -105,6 +113,17 @@ class LLMProvider(ABC):
         context_summary: dict[str, Any],
     ) -> ProviderResponse:
         """Answer a business collections query grounded strictly in supplied context."""
+
+    def generate_json(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+    ) -> ProviderResponse:
+        """Generate a strict JSON object validated by the caller against Pydantic schemas."""
+        raise LLMNotConfiguredError(
+            "Structured JSON generation is not configured for this AI provider."
+        )
 
 
 class UnconfiguredLLMProvider(LLMProvider):
@@ -222,6 +241,20 @@ class OpenAIProvider(LLMProvider):
             json_mode=False,
         )
 
+    def generate_json(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+    ) -> ProviderResponse:
+        return self._chat(
+            [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            json_mode=True,
+        )
+
 
 class GeminiProvider(LLMProvider):
     provider_name = "gemini"
@@ -302,6 +335,14 @@ class GeminiProvider(LLMProvider):
             f"Context: {json.dumps(context_summary)}\nQuestion: {question}",
             json_mode=False,
         )
+
+    def generate_json(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+    ) -> ProviderResponse:
+        return self._generate(system_prompt, user_prompt, json_mode=True)
 
 
 def get_llm_provider() -> LLMProvider:

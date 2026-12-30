@@ -186,8 +186,32 @@ class Dispute(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     category: Mapped[str] = mapped_column(
         String(48), default="general_invoice_dispute", nullable=False
     )
+    dispute_categories_json: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     disputed_amount: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    confirmed_disputed_amount: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    eligible_collection_amount: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    disputed_quantity: Mapped[Decimal | None] = mapped_column(Numeric(12, 3), nullable=True)
+    requested_resolution: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    calculation_basis: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    calculation_summary_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    source_channel: Mapped[str] = mapped_column(String(32), default="manual", nullable=False)
+    partial_recovery_authorized: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+    partial_recovery_authorized_amount: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    partial_recovery_authorized_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    partial_recovery_authorized_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    is_customer_visible: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    reopened_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_activity_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     evidence_refs: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
     priority: Mapped[str] = mapped_column(String(16), default="medium", nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="open", nullable=False)
@@ -425,6 +449,84 @@ class PaymentLink(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     provider_payload_summary: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_simulated: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
+    checkout_token_hash: Mapped[str | None] = mapped_column(
+        String(64), nullable=True, unique=True, index=True
+    )
+    allow_partial_payments: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
+    paid_amount: Mapped[Decimal] = mapped_column(
+        MONEY, default=Decimal("0.00"), server_default="0.00", nullable=False
+    )
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_outcome: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    receipt_number: Mapped[str | None] = mapped_column(String(80), nullable=True)
+
+
+class SimulatedPaymentAttempt(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Immutable audit record of each simulated checkout attempt (never real money)."""
+
+    __tablename__ = "simulated_payment_attempts"
+    __table_args__ = (
+        UniqueConstraint("event_id", name="uq_sim_attempt_event_id"),
+        UniqueConstraint("attempt_ref", name="uq_sim_attempt_ref"),
+        UniqueConstraint("organization_id", "idempotency_key", name="uq_sim_attempt_org_idem"),
+        Index("ix_sim_attempts_org_link", "organization_id", "payment_link_id"),
+        Index("ix_sim_attempts_org_invoice", "organization_id", "invoice_id"),
+        CheckConstraint("amount > 0", name="ck_sim_attempts_amount_pos"),
+    )
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    payment_link_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("payment_links.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    invoice_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("invoices.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("customers.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    payment_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("payments.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    provider: Mapped[str] = mapped_column(
+        String(32), default="simulator", server_default="simulator", nullable=False
+    )
+    is_simulated: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true", nullable=False
+    )
+    attempt_ref: Mapped[str] = mapped_column(String(80), nullable=False)
+    event_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    method: Mapped[str] = mapped_column(String(32), default="upi", nullable=False)
+    amount: Mapped[Decimal] = mapped_column(MONEY, nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), default="INR", nullable=False)
+    remaining_after_payment: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    status: Mapped[str] = mapped_column(String(24), default="created", nullable=False)
+    outcome: Mapped[str] = mapped_column(String(24), default="pending", nullable=False)
+    receipt_number: Mapped[str | None] = mapped_column(String(80), nullable=True, unique=True)
+    reconciliation_ref: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reconciled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
 
 
 class WebhookEvent(UUIDPrimaryKeyMixin, Base):

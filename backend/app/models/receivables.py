@@ -231,6 +231,10 @@ class Payment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     reversed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     reversal_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_simulated: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
+    simulation_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
 
     customer: Mapped["Customer"] = relationship(back_populates="payments")
     allocations: Mapped[list["PaymentAllocation"]] = relationship(back_populates="payment")

@@ -692,7 +692,18 @@ def compute_goal_status(
     target_add_raw = funding.get("additional_cash_required")
     if target_add_raw is not None:
         needed = to_money(Decimal(str(target_add_raw)))
-        if needed == ZERO or verified_received >= needed:
+        if needed == ZERO:
+            # Projected to be covered by estimated receipts is NOT achieved/verified funding!
+            total_req = to_money(
+                Decimal(str(funding.get("total_required_funds", goal.target_amount)))
+            )
+            elig_cash = to_money(Decimal(str(funding.get("eligible_opening_cash") or ZERO)))
+            if elig_cash + verified_received >= total_req or verified_received >= to_money(
+                goal.target_amount
+            ):
+                return "achieved"
+            return "projected_covered"
+        if verified_received >= needed:
             return "achieved"
         if goal.deadline < today:
             return "expired"
@@ -700,7 +711,7 @@ def compute_goal_status(
             return "partially_funded"
         if active_promised >= needed:
             return "on_track"
-        return "needs_attention"
+        return "plan_required"
     if goal.deadline < today:
         return "expired"
     return "active"

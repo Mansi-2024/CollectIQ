@@ -286,8 +286,30 @@ def list_unified_actions(
         timezone_name=timezone_name,
     )
     if rescue["shortfalls"]:
+        from app.modules.finance.cashflow_math import format_display_date, format_inr
+
         sf = rescue["shortfalls"][0]
-        deadline_iso = sf.get("first_shortfall_date") or sf["deadline_date"]
+        first_date_iso = sf.get("first_shortfall_date") or sf["deadline_date"]
+        first_amt_str = sf.get("first_shortfall_amount") or sf["shortfall_amount"]
+        peak_date_iso = sf.get("peak_shortfall_date") or first_date_iso
+        peak_amt_str = sf["shortfall_amount"]
+        first_amt = to_money(Decimal(str(first_amt_str)))
+        peak_amt = to_money(Decimal(str(peak_amt_str)))
+        first_d_lbl = format_display_date(date.fromisoformat(first_date_iso))
+        peak_d_lbl = format_display_date(date.fromisoformat(peak_date_iso))
+        if peak_date_iso > first_date_iso and peak_amt > first_amt:
+            reason_txt = (
+                f"You need {format_inr(first_amt)} by {first_d_lbl} to avoid your first cash "
+                f"shortage. Projected shortage could reach {format_inr(peak_amt)} by {peak_d_lbl}."
+            )
+        else:
+            reason_txt = (
+                f"You need {format_inr(first_amt)} by {first_d_lbl} to cover upcoming expenses."
+            )
+        target_route = (
+            f"/cashiq?tab=planner&target_amount={first_amt:.2f}"
+            f"&deadline={first_date_iso}&purpose=cash_shortfall&is_net_gap=true"
+        )
         items.append(
             {
                 "id": f"shortfall:{sf['week']}",
@@ -298,18 +320,20 @@ def list_unified_actions(
                 "customer_name": "Upcoming cash shortage",
                 "invoice_id": None,
                 "invoice_number": None,
-                "amount": sf["shortfall_amount"],
-                "reason": (
-                    f"Projected cash shortage starting {deadline_iso} "
-                    f"(arrange ₹{sf['shortfall_amount']})."
-                ),
+                "amount": f"{first_amt:.2f}",
+                "first_shortfall_amount": f"{first_amt:.2f}",
+                "first_shortfall_date": first_date_iso,
+                "peak_shortfall_amount": f"{peak_amt:.2f}",
+                "peak_shortfall_date": peak_date_iso,
+                "period_end_date": sf.get("period_end_date"),
+                "reason": reason_txt,
                 "recommended_next_step": (
                     "Open Collection Planner to plan targeted follow-ups before the deadline."
                 ),
-                "due_date": deadline_iso,
+                "due_date": first_date_iso,
                 "status": "open",
                 "requires_approval": True,
-                "target_route": "/cashiq?tab=planner",
+                "target_route": target_route,
             }
         )
 

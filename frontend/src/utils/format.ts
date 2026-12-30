@@ -16,6 +16,18 @@ export function formatINR(value: string | number | null | undefined): string {
   return inrFormatter.format(num);
 }
 
+export function formatINRCompact(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === "") return "₹0";
+  const num = typeof value === "string" ? Number(value) : value;
+  if (Number.isNaN(num)) return "₹0";
+  const neg = num < 0 ? "-" : "";
+  const abs = Math.abs(num);
+  if (abs >= 1_00_00_000) return `${neg}₹${(abs / 1_00_00_000).toFixed(2)}Cr`;
+  if (abs >= 1_00_000) return `${neg}₹${(abs / 1_00_000).toFixed(2)}L`;
+  if (abs >= 1_000) return `${neg}₹${(abs / 1_000).toFixed(1)}k`;
+  return `${neg}₹${Math.round(abs).toLocaleString("en-IN")}`;
+}
+
 export function formatShortDate(isoDate: string | null | undefined): string {
   if (!isoDate) return "—";
   const parsed = new Date(isoDate.length === 10 ? `${isoDate}T00:00:00` : isoDate);

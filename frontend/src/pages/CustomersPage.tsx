@@ -153,7 +153,7 @@ export function CustomersPage() {
 
   const disputesQuery = useQuery({
     queryKey: ["disputes"],
-    queryFn: () => apiRequest<DisputeListItem[]>("/api/v1/disputes"),
+    queryFn: () => apiRequest<{ items: DisputeListItem[] }>("/api/v1/disputes?limit=100"),
     enabled: Boolean(selectedId) && drawerTab === "ops",
   });
 
@@ -383,12 +383,20 @@ export function CustomersPage() {
         }
         actions={
           selectedCustomer && (
-            <Link
-              to={`/invoices?customer=${selectedCustomer.id}`}
-              className="rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
-            >
-              Open Invoices
-            </Link>
+            <div className="flex items-center gap-2">
+              <Link
+                to={`/check-before-selling?customer=${selectedCustomer.id}`}
+                className="rounded-md bg-[#2563EB] px-2.5 py-1.5 text-xs font-medium text-white hover:bg-[#1D4ED8]"
+              >
+                Check order
+              </Link>
+              <Link
+                to={`/invoices?customer=${selectedCustomer.id}`}
+                className="rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+              >
+                Open Invoices
+              </Link>
+            </div>
           )
         }
       >
@@ -578,12 +586,12 @@ export function CustomersPage() {
                 </div>
                 <div>
                   <h3 className="mb-2 font-semibold text-[#0F172A]">Disputes</h3>
-                  {(disputesQuery.data ?? []).filter((d) => d.customer_id === selectedId).length ===
-                  0 ? (
+                  {(disputesQuery.data?.items ?? []).filter((d) => d.customer_id === selectedId)
+                    .length === 0 ? (
                     <p className="text-[#64748B]">No disputes logged for this buyer.</p>
                   ) : (
                     <div className="space-y-2">
-                      {(disputesQuery.data ?? [])
+                      {(disputesQuery.data?.items ?? [])
                         .filter((d) => d.customer_id === selectedId)
                         .map((d) => (
                           <div

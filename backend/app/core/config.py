@@ -81,6 +81,9 @@ class Settings(BaseSettings):
     # RecoverIQ Payment Provider (Test mode default — live mode disabled by default)
     payment_provider: str = "razorpay"
     payment_mode: Literal["test", "live"] = "test"
+    enable_payment_simulator: bool = False
+    payment_simulator_demo_only: bool = True
+    public_frontend_url: str = "http://localhost:5173"
     razorpay_credential_source: Literal["env", "org_db"] = "env"
     razorpay_allowed_organization_id: str = ""
     razorpay_key_id: str = ""
@@ -90,6 +93,13 @@ class Settings(BaseSettings):
     # Hackathon Demonstration Workspace (strictly disabled by default)
     enable_hackathon_demo: bool = False
     hackathon_demo_allowed_emails: str = ""
+
+    # Private Dispute Evidence Storage (never uses unrestricted public URLs)
+    # Use "local_private" in development/test or with a persistent mounted volume;
+    # "unconfigured" honestly disables uploads on ephemeral hosts without volume storage.
+    dispute_evidence_storage_backend: str = ""
+    dispute_evidence_local_dir: str = ""
+    dispute_evidence_max_mb: int = 10
 
     @field_validator("secret_key")
     @classmethod

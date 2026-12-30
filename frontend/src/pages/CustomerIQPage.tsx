@@ -197,7 +197,8 @@ export function CustomerIQPage() {
           <div className="p-5">
             {!selectedCustomerId && (
               <p className="py-8 text-center text-xs text-[#64748B]">
-                Select a customer above or click &ldquo;Inspect profile&rdquo; on any payment update.
+                Select a customer above or click &ldquo;Inspect profile&rdquo; on any payment
+                update.
               </p>
             )}
             {profileQuery.isLoading && (

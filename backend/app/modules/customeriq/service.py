@@ -214,24 +214,61 @@ def compute_and_upsert_profile(
     db.commit()
     db.refresh(existing)
 
-    # Dispute frequency & exposure concentration (transparent arithmetic, no arbitrary score)
-    total_disputes = int(
+    # Dispute frequency, resolution speed & exposure (kept distinct from payment reliability)
+    all_cust_disputes = (
         db.execute(
-            select(func.count(Dispute.id)).where(
+            select(Dispute).where(
                 Dispute.organization_id == organization_id,
                 Dispute.customer_id == customer_id,
             )
-        ).scalar_one()
+        )
+        .scalars()
+        .all()
     )
-    active_disputes = int(
-        db.execute(
-            select(func.count(Dispute.id)).where(
-                Dispute.organization_id == organization_id,
-                Dispute.customer_id == customer_id,
-                Dispute.status.in_(["open", "under_investigation", "waiting_for_customer"]),
+    active_status_set = {
+        "open",
+        "needs_review",
+        "waiting_for_evidence",
+        "under_investigation",
+        "resolution_proposed",
+        "waiting_for_customer",
+        "partially_resolved",
+        "reopened",
+    }
+    total_disputes = len(all_cust_disputes)
+    active_disputes = sum(1 for d in all_cust_disputes if d.status in active_status_set)
+    resolved_disputes = sum(1 for d in all_cust_disputes if d.status in {"resolved", "closed"})
+    res_days: list[float] = [
+        max(0.0, (d.resolved_at - d.created_at).total_seconds() / 86400.0)
+        for d in all_cust_disputes
+        if d.resolved_at is not None and d.status in {"resolved", "closed"}
+    ]
+    avg_resolution_days = round(mean(res_days), 1) if res_days else None
+    cat_counts: dict[str, int] = {}
+    outstanding_disputed_amt = ZERO
+    for d in all_cust_disputes:
+        cat_counts[d.category] = cat_counts.get(d.category, 0) + 1
+        if d.status in active_status_set:
+            dv = (
+                d.confirmed_disputed_amount
+                if d.confirmed_disputed_amount is not None
+                else d.disputed_amount
             )
-        ).scalar_one()
-    )
+            if dv is not None:
+                outstanding_disputed_amt += to_money(dv)
+    frequent_categories = sorted(cat_counts.items(), key=lambda kv: -kv[1])[:3]
+    dispute_insights = {
+        "total_disputes": total_disputes,
+        "open_disputes": active_disputes,
+        "resolved_disputes": resolved_disputes,
+        "avg_resolution_days": avg_resolution_days,
+        "outstanding_disputed_amount": f"{outstanding_disputed_amt:.2f}",
+        "frequent_categories": [c for c, _ in frequent_categories],
+        "note": (
+            "Fulfilment and billing disputes are tracked separately from customer payment "
+            "reliability."
+        ),
+    }
     org_outstanding = to_money(
         db.execute(
             select(func.coalesce(func.sum(Invoice.outstanding_amount), 0)).where(
@@ -277,6 +314,7 @@ def compute_and_upsert_profile(
         "exposure_share_pct": exposure_share_pct,
         "dispute_count": total_disputes,
         "active_dispute_count": active_disputes,
+        "dispute_insights": dispute_insights,
         "promise_reliability": promise_rel,
         "data_sufficiency": (
             "insufficient"

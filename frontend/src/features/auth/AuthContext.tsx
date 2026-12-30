@@ -1,11 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { ApiError, apiRequest, getStoredToken, setStoredToken } from "@/services/api";
-import type { AuthResponse, MeResponse, OrganizationSummary, UserSummary } from "@/types/api";
+import type {
+  AuthResponse,
+  MeResponse,
+  OrganizationSummary,
+  UserSummary,
+} from "@/types/api";
 
 interface AuthContextValue {
   user: UserSummary | null;
   organization: OrganizationSummary | null;
+  memberships: Array<{ organization: OrganizationSummary; role: string }>;
   role: string | null;
   isLoading: boolean;
   isAuthenticated: boolean;
@@ -19,6 +25,9 @@ interface AuthContextValue {
     gstin?: string;
     default_credit_terms_days?: number;
   }) => Promise<void>;
+  applyAuthResponse: (session: AuthResponse) => Promise<void>;
+  switchOrganization: (organizationId: string) => Promise<void>;
+  refreshMemberships: () => Promise<void>;
   logout: () => void;
 }
 
@@ -28,6 +37,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [user, setUser] = useState<UserSummary | null>(null);
   const [organization, setOrganization] = useState<OrganizationSummary | null>(null);
+  const [memberships, setMemberships] = useState<
+    Array<{ organization: OrganizationSummary; role: string }>
+  >([]);
   const [role, setRole] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(getStoredToken()));
 
@@ -40,10 +52,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRole(session.role);
   }, []);
 
+  const refreshMemberships = useCallback(async () => {
+    if (!getStoredToken()) return;
+    try {
+      const me = await apiRequest<MeResponse>("/api/v1/auth/me");
+      setUser(me.user);
+      setOrganization(me.organization);
+      setRole(me.role);
+      setMemberships(me.memberships ?? []);
+    } catch {
+      // Leave current valid session intact if refresh fails transiently
+    }
+  }, []);
+
   const logout = useCallback(() => {
     setStoredToken(null);
     setUser(null);
     setOrganization(null);
+    setMemberships([]);
     setRole(null);
     queryClient.clear();
   }, [queryClient]);
@@ -61,6 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(me.user);
         setOrganization(me.organization);
         setRole(me.role);
+        setMemberships(me.memberships ?? []);
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -72,6 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setStoredToken(null);
         setUser(null);
         setOrganization(null);
+        setMemberships([]);
         setRole(null);
       })
       .finally(() => {
@@ -82,16 +110,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [attempt, queryClient]);
 
+  const applyAuthResponse = useCallback(
+    async (session: AuthResponse) => {
+      applySession(session);
+      queryClient.clear();
+      await refreshMemberships();
+    },
+    [applySession, queryClient, refreshMemberships],
+  );
+
+  const switchOrganization = useCallback(
+    async (organizationId: string) => {
+      const session = await apiRequest<AuthResponse>("/api/v1/auth/switch-organization", {
+        method: "POST",
+        body: JSON.stringify({ organization_id: organizationId }),
+      });
+      await applyAuthResponse(session);
+    },
+    [applyAuthResponse],
+  );
+
   const login = useCallback(
     async (email: string, password: string) => {
       const session = await apiRequest<AuthResponse>("/api/v1/auth/login", {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
-      applySession(session);
-      queryClient.clear();
+      await applyAuthResponse(session);
     },
-    [applySession, queryClient],
+    [applyAuthResponse],
   );
 
   const register = useCallback(
@@ -107,10 +154,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         method: "POST",
         body: JSON.stringify(payload),
       });
-      applySession(session);
-      queryClient.clear();
+      await applyAuthResponse(session);
     },
-    [applySession, queryClient],
+    [applyAuthResponse],
   );
 
   if (sessionError)
@@ -146,12 +192,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         organization,
+        memberships,
         role,
         isLoading,
         isAuthenticated: Boolean(user && organization),
         canWrite,
         login,
         register,
+        applyAuthResponse,
+        switchOrganization,
+        refreshMemberships,
         logout,
       }}
     >

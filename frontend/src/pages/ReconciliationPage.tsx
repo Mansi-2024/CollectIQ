@@ -11,6 +11,8 @@ import {
   TableShell,
   ToastBanner,
 } from "@/components/ui/Primitives";
+import { SectionSubNav } from "@/components/ui/SectionSubNav";
+import { PAYMENTS_SUBNAV } from "@/components/ui/sectionSubNavConfig";
 import { EmptyState, ErrorBanner, StatusBadge } from "@/components/ui/States";
 import { useAuth } from "@/features/auth/AuthContext";
 import { WorkspaceLayout } from "@/layouts/WorkspaceLayout";
@@ -112,7 +114,7 @@ export function ReconciliationPage() {
     onSuccess: (_res, vars) => {
       setReconciledKeys((prev) => ({ ...prev, [vars.txn.txn_key]: true }));
       setFeedback(
-        `Reconciled ${formatINR(vars.cand.suggested_allocation)} against ${vars.cand.invoice_number}.`,
+        `Payments matched successfully: ${formatINR(vars.cand.suggested_allocation)} applied to ${vars.cand.invoice_number}.`,
       );
       setErrMsg(null);
       queryClient.invalidateQueries({ queryKey: ["payments"] });
@@ -125,9 +127,13 @@ export function ReconciliationPage() {
 
   return (
     <WorkspaceLayout
-      title="Bank Statement Reconciliation"
-      subtitle="Upload documented CSV or XLSX bank statements to match verified credits against open invoices — zero bank credentials required"
-      breadcrumbs={[{ label: "Operations", to: "/collections" }, { label: "Reconciliation" }]}
+      title="Match bank payments"
+      subtitle="Upload a CSV or Excel bank statement to match incoming credits against open invoices — no bank passwords required"
+      breadcrumbs={[
+        { label: "Home", to: "/" },
+        { label: "Payments", to: "/payments" },
+        { label: "Match bank payments" },
+      ]}
       actions={
         <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#2563EB] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#1D4ED8]">
           <Upload className="h-3.5 w-3.5" aria-hidden="true" />
@@ -147,6 +153,7 @@ export function ReconciliationPage() {
       }
     >
       <div className="space-y-5">
+        <SectionSubNav ariaLabel="Payments sections" items={PAYMENTS_SUBNAV} />
         <InsightPanel tone="info" title="No Direct Bank Credentials Collected">
           CollectIQ never asks for net-banking usernames, passwords, OTPs, or screen-scraping
           tokens. Ambiguous matches always require explicit human confirmation before posting to the

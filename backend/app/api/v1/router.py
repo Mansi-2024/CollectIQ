@@ -5,6 +5,7 @@ from app.api.v1.auth import router as auth_router
 from app.api.v1.cashiq import router as cashiq_router
 from app.api.v1.customeriq import router as customeriq_router
 from app.api.v1.customers import router as customers_router
+from app.api.v1.demo import router as demo_router
 from app.api.v1.imports import router as imports_router
 from app.api.v1.invoices import router as invoices_router
 from app.api.v1.marketing import router as marketing_router
@@ -48,3 +49,4 @@ router.include_router(agentiq_router)
 router.include_router(operations_router)
 router.include_router(recoveriq_router)
 router.include_router(phase4_router)
+router.include_router(demo_router)

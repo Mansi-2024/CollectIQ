@@ -11,6 +11,8 @@ import {
   Textarea,
   ToastBanner,
 } from "@/components/ui/Primitives";
+import { SectionSubNav } from "@/components/ui/SectionSubNav";
+import { FOLLOWUPS_SUBNAV } from "@/components/ui/sectionSubNavConfig";
 import { EmptyState, ErrorBanner, SkeletonTable, StatusBadge } from "@/components/ui/States";
 import { useAuth } from "@/features/auth/AuthContext";
 import { WorkspaceLayout } from "@/layouts/WorkspaceLayout";
@@ -79,7 +81,7 @@ export function ApprovalsPage() {
       apiRequest(`/api/v1/approvals/${id}/reject`, {
         method: "POST",
         body: JSON.stringify({
-          reason: reason.trim() || "Rejected by reviewer in Approval Centre",
+          reason: reason.trim() || "Declined during review",
         }),
       }),
     onSuccess: () => {
@@ -122,10 +124,15 @@ export function ApprovalsPage() {
 
   return (
     <WorkspaceLayout
-      title="Approval Centre"
-      subtitle="Strict backend-enforced human permission queue for every AI-proposed persistent or external action"
-      breadcrumbs={[{ label: "Operations", to: "/" }, { label: "Approvals" }]}
+      title="Needs approval"
+      subtitle="Review and approve suggested follow-ups, promises, issues, or reminders before anything happens"
+      breadcrumbs={[
+        { label: "Home", to: "/" },
+        { label: "Follow-ups", to: "/collections" },
+        { label: "Needs approval" },
+      ]}
     >
+      <SectionSubNav ariaLabel="Follow-ups sections" items={FOLLOWUPS_SUBNAV} />
       <div className="space-y-4">
         {feedback && <ToastBanner message={feedback} onDismiss={() => setFeedback(null)} />}
         {errMsg && <ErrorBanner message={errMsg} />}
@@ -154,7 +161,7 @@ export function ApprovalsPage() {
           <EmptyState
             icon={<CheckSquare className="h-5 w-5" aria-hidden="true" />}
             title="No approvals in this view"
-            description="Whenever AgentIQ proposes creating a promise, dispute, task, payment link, or external message, it waits here for explicit review."
+            description="Suggested payment promises, payment issues, tasks, payment links, or reminders always wait here for your approval."
           />
         )}
         <div className="space-y-3">

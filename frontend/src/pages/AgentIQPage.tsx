@@ -13,6 +13,8 @@ import {
   Textarea,
   ToastBanner,
 } from "@/components/ui/Primitives";
+import { SectionSubNav } from "@/components/ui/SectionSubNav";
+import { FOLLOWUPS_SUBNAV } from "@/components/ui/sectionSubNavConfig";
 import { EmptyState, ErrorBanner, SkeletonTable, StatusBadge } from "@/components/ui/States";
 import { useAuth } from "@/features/auth/AuthContext";
 import { WorkspaceLayout } from "@/layouts/WorkspaceLayout";
@@ -129,10 +131,10 @@ export function AgentIQPage() {
       queryClient.invalidateQueries({ queryKey: ["approvals"] });
       queryClient.invalidateQueries({ queryKey: ["collections-summary"] });
       if (res.ai_status === "disconnected") {
-        setFeedback(res.message ?? "AI provider is not configured.");
+        setFeedback(res.message ?? "Connect your account in Settings to analyse messages.");
       } else {
         setFeedback(
-          `Analyzed. Queued ${res.queued_approvals?.length ?? 0} proposal(s) in the Approval Centre.`,
+          `Message reviewed. Added ${res.queued_approvals?.length ?? 0} item(s) to Needs approval.`,
         );
       }
     },
@@ -188,38 +190,43 @@ export function AgentIQPage() {
 
   return (
     <WorkspaceLayout
-      title="AgentIQ — Conversation Intelligence"
-      subtitle="Multilingual message review (English, Hindi, Marathi, Hinglish) and approval-gated proposals"
-      breadcrumbs={[{ label: "Intelligence", to: "/" }, { label: "AgentIQ" }]}
+      title="Customer messages"
+      subtitle="Paste WhatsApp, SMS, or email replies in English, Hindi, Marathi, or Hinglish to spot payment promises and issues"
+      breadcrumbs={[
+        { label: "Home", to: "/" },
+        { label: "Follow-ups", to: "/collections" },
+        { label: "Customer messages" },
+      ]}
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/approvals"
             className="rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
           >
-            Approval Centre
+            Needs approval
           </Link>
           {canWrite && (
             <Button variant="primary" size="md" onClick={() => setShowImport(true)}>
               <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
-              Import Conversation
+              Paste message
             </Button>
           )}
         </div>
       }
     >
+      <SectionSubNav ariaLabel="Follow-ups sections" items={FOLLOWUPS_SUBNAV} />
       <div className="space-y-5">
         {status && (
           <InsightPanel
             tone={status.configured ? "info" : "warning"}
             title={
               status.configured
-                ? `AI Provider Configured (${status.provider}${status.model ? ` · ${status.model}` : ""})`
-                : "AI Provider Disconnected"
+                ? `Message assistant connected (${status.provider}${status.model ? ` · ${status.model}` : ""})`
+                : "Connect your account to analyse messages"
             }
           >
-            {status.message} Tools registered: <strong>{status.registered_tools.length}</strong>{" "}
-            (zero raw SQL or shell execution).
+            {status.message} Messages are stored safely verbatim and every suggested action waits
+            for your approval.
           </InsightPanel>
         )}
 
@@ -350,7 +357,7 @@ export function AgentIQPage() {
                             }}
                           >
                             <Bot className="h-3 w-3 text-[#2563EB]" aria-hidden="true" />
-                            Analyze
+                            Analyse message
                           </Button>
                         )}
                       </div>
@@ -360,17 +367,17 @@ export function AgentIQPage() {
               </div>
             </Card>
 
-            {/* Right Pane: Extraction Inspector */}
+            {/* Right Pane: Message Details Inspector */}
             <Card className="lg:col-span-4">
               <SectionHeader
-                title="Structured Extraction"
-                description="Evidence, uncertainty, and proposed actions"
+                title="Message details"
+                description="Payment promises, issues, and suggested next steps"
               />
               <div className="space-y-4 p-4 text-xs">
                 {!extraction ? (
                   <p className="py-6 text-center text-[#64748B]">
-                    Select an analyzed message or click <strong>Analyze</strong> to inspect
-                    extracted commitments, disputes, and uncertainty.
+                    Select a reviewed message or click <strong>Analyse message</strong> to check
+                    for payment promises and payment issues.
                   </p>
                 ) : (
                   <>
@@ -479,7 +486,7 @@ export function AgentIQPage() {
                           to="/approvals"
                           className="mt-1.5 inline-block font-semibold text-[#2563EB] hover:underline"
                         >
-                          Review in Approval Centre →
+                          Review in Needs approval →
                         </Link>
                       </div>
                     )}
@@ -490,11 +497,11 @@ export function AgentIQPage() {
           </div>
         )}
 
-        {/* Grounded Ask AgentIQ Bar */}
+        {/* Quick Question Bar */}
         <Card>
           <SectionHeader
-            title="Ask AgentIQ"
-            description="Query tenant-scoped receivables context. AI responses are never fabricated when disconnected."
+            title="Ask about your receivables"
+            description="Ask a question using your live workspace data. Connect your account in Settings to enable answers."
           />
           <div className="p-4">
             <form
@@ -509,7 +516,7 @@ export function AgentIQPage() {
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
                 placeholder="e.g. Which overdue invoices need attention today?"
-                aria-label="Ask AgentIQ question"
+                aria-label="Ask about your receivables"
                 className="flex-1 rounded-md border border-[#E2E8F0] px-3 py-2 text-xs text-[#0F172A] placeholder-[#94A3B8] focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15 focus:outline-none"
               />
               <Button

@@ -87,6 +87,10 @@ class Settings(BaseSettings):
     razorpay_key_secret: str = ""
     razorpay_webhook_secret: str = ""
 
+    # Hackathon Demonstration Workspace (strictly disabled by default)
+    enable_hackathon_demo: bool = False
+    hackathon_demo_allowed_emails: str = ""
+
     @field_validator("secret_key")
     @classmethod
     def reject_unsafe_production_secret(cls, value: str, info: ValidationInfo) -> str:
@@ -124,6 +128,14 @@ class Settings(BaseSettings):
     def allowed_extensions_set(self) -> set[str]:
         return {
             ext.strip().lower() for ext in self.allowed_upload_extensions.split(",") if ext.strip()
+        }
+
+    @property
+    def demo_allowed_emails_set(self) -> set[str]:
+        return {
+            email.strip().lower()
+            for email in self.hackathon_demo_allowed_emails.split(",")
+            if email.strip()
         }
 
 

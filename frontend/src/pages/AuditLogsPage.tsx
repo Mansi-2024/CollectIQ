@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Drawer } from "@/components/ui/Overlay";
 import { SearchInput, Select, TableShell } from "@/components/ui/Primitives";
 import { EmptyState, ErrorBanner, SkeletonTable } from "@/components/ui/States";
+import { SectionSubNav } from "@/components/ui/SectionSubNav";
+import { REPORTS_SUBNAV } from "@/components/ui/sectionSubNavConfig";
 import { WorkspaceLayout } from "@/layouts/WorkspaceLayout";
 import { apiRequest } from "@/services/api";
 import type { AuditLogItem } from "@/types/api";
@@ -44,11 +46,16 @@ export function AuditLogsPage() {
 
   return (
     <WorkspaceLayout
-      title="Audit Logs"
-      subtitle="Immutable event timeline of ledger mutations, imports, approvals, and security actions"
-      breadcrumbs={[{ label: "Administration", to: "/" }, { label: "Audit Logs" }]}
+      title="Activity log"
+      subtitle="Full timeline of invoices, payments, imports, approvals, and workspace changes"
+      breadcrumbs={[
+        { label: "Home", to: "/" },
+        { label: "Reports", to: "/reports" },
+        { label: "Activity log" },
+      ]}
     >
       <div className="space-y-4">
+        <SectionSubNav ariaLabel="Reports sections" items={REPORTS_SUBNAV} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <SearchInput

@@ -101,9 +101,19 @@ describe("CollectIQ authenticated workspace shell", () => {
 
     renderApp();
     expect(
-      await screen.findByText("Receivables Overview", {}, { timeout: 12000 }),
-    ).toBeInTheDocument();
+      (await screen.findAllByText(/Kulkarni Components/i, {}, { timeout: 12000 })).length,
+    ).toBeGreaterThan(0);
     expect(await screen.findByText("No open invoices yet")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Home" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Invoices" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Customers" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Follow-ups" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Payments" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cash Flow" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Reports" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Settings" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Help" })).toBeInTheDocument();
+    expect(screen.queryByText(/PredictIQ|CustomerIQ|AgentIQ|RecoverIQ|CashIQ/)).not.toBeInTheDocument();
   }, 15000);
 
   it("renders read-only RecoverIQ env status panel with no secret inputs and verifies connectivity", async () => {

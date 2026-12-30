@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -105,6 +107,44 @@ def authenticate_user(db: Session, payload: LoginRequest) -> AuthResponse:
     if row is None:
         raise CollectIQError(
             "No active organization membership found for this user.",
+            code="MEMBERSHIP_NOT_FOUND",
+            status_code=403,
+        )
+
+    membership, organization = row
+    token = create_access_token(
+        user_id=user.id,
+        organization_id=organization.id,
+        role=membership.role,
+    )
+    return AuthResponse(
+        access_token=token,
+        user=UserSummary.model_validate(user),
+        organization=OrganizationSummary.model_validate(organization),
+        role=membership.role,
+    )
+
+
+def switch_user_organization(
+    db: Session,
+    *,
+    user: User,
+    organization_id: UUID,
+) -> AuthResponse:
+    """Issue a token scoped to another org where the user holds active membership."""
+    row = db.execute(
+        select(Membership, Organization)
+        .join(Organization, Organization.id == Membership.organization_id)
+        .where(
+            Membership.user_id == user.id,
+            Membership.organization_id == organization_id,
+            Membership.is_active.is_(True),
+            Organization.is_active.is_(True),
+        )
+    ).first()
+    if row is None:
+        raise CollectIQError(
+            "You do not have active membership in the requested organization.",
             code="MEMBERSHIP_NOT_FOUND",
             status_code=403,
         )

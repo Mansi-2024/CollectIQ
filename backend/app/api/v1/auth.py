@@ -12,9 +12,14 @@ from app.schemas.auth import (
     MeResponse,
     OrganizationSummary,
     RegisterRequest,
+    SwitchOrganizationRequest,
     UserSummary,
 )
-from app.services.auth_service import authenticate_user, register_organization_owner
+from app.services.auth_service import (
+    authenticate_user,
+    register_organization_owner,
+    switch_user_organization,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -35,6 +40,19 @@ def register(
 @router.post("/login", response_model=AuthResponse)
 def login(payload: LoginRequest, db: Session = Depends(get_db)) -> AuthResponse:
     return authenticate_user(db, payload)
+
+
+@router.post("/switch-organization", response_model=AuthResponse)
+def switch_organization(
+    payload: SwitchOrganizationRequest,
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+) -> AuthResponse:
+    return switch_user_organization(
+        db,
+        user=ctx.user,
+        organization_id=payload.organization_id,
+    )
 
 
 @router.get("/me", response_model=MeResponse)

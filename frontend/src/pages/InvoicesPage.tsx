@@ -16,6 +16,8 @@ import {
   TableShell,
   ToastBanner,
 } from "@/components/ui/Primitives";
+import { SectionSubNav } from "@/components/ui/SectionSubNav";
+import { INVOICES_SUBNAV } from "@/components/ui/sectionSubNavConfig";
 import { EmptyState, ErrorBanner, SkeletonTable, StatusBadge } from "@/components/ui/States";
 import { useAuth } from "@/features/auth/AuthContext";
 import { WorkspaceLayout } from "@/layouts/WorkspaceLayout";
@@ -62,7 +64,12 @@ export function InvoicesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [overdueOnly, setOverdueOnly] = useState(false);
+  const [overdueOnly, setOverdueOnly] = useState(() => searchParams.get("overdue") === "true");
+
+  useEffect(() => {
+    setOverdueOnly(searchParams.get("overdue") === "true");
+    setOffset(0);
+  }, [searchParams]);
   const [sortBy, setSortBy] = useState<"due_date" | "outstanding" | "total" | "dpd">("due_date");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [offset, setOffset] = useState(0);
@@ -229,7 +236,7 @@ export function InvoicesPage() {
     onSuccess: () => {
       setDrawerErr(null);
       queryClient.invalidateQueries({ queryKey: ["recoveriq-links"] });
-      setFeedback("Payment link created in RecoverIQ.");
+      setFeedback("Payment link created.");
     },
     onError: (err) =>
       setDrawerErr(err instanceof Error ? err.message : "Could not create payment link."),
@@ -272,9 +279,9 @@ export function InvoicesPage() {
 
   return (
     <WorkspaceLayout
-      title="Invoices"
-      subtitle="GST-aware receivables ledger, exact balance invariants, risk indicators, and credit notes"
-      breadcrumbs={[{ label: "Workspace", to: "/" }, { label: "Invoices" }]}
+      title={overdueOnly ? "Overdue invoices" : "Invoices"}
+      subtitle="Track unpaid bills, overdue balances, credit notes, and expected payment risk"
+      breadcrumbs={[{ label: "Home", to: "/" }, { label: "Invoices" }]}
       actions={
         canWrite && (
           <Button
@@ -286,11 +293,16 @@ export function InvoicesPage() {
             }}
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            New Invoice
+            New invoice
           </Button>
         )
       }
     >
+      <SectionSubNav
+        ariaLabel="Invoices sections"
+        items={INVOICES_SUBNAV}
+        activeOverride={overdueOnly ? "/invoices?overdue=true" : "/invoices"}
+      />
       <div className="space-y-4">
         {feedback && <ToastBanner message={feedback} onDismiss={() => setFeedback(null)} />}
 
@@ -497,9 +509,9 @@ export function InvoicesPage() {
                 {riskByInvoice.get(selectedInvoice.id) && (
                   <StatusBadge
                     status={riskByInvoice.get(selectedInvoice.id)!.risk_tier}
-                    label={`PredictIQ: ${riskByInvoice.get(selectedInvoice.id)!.risk_tier} (${(
-                      riskByInvoice.get(selectedInvoice.id)!.late_probability * 100
-                    ).toFixed(1)}%)`}
+                    label={`Delay risk: ${Math.round(
+                      riskByInvoice.get(selectedInvoice.id)!.late_probability * 100,
+                    )}% (~+${Math.round(riskByInvoice.get(selectedInvoice.id)!.expected_delay_days)}d)`}
                   />
                 )}
               </div>

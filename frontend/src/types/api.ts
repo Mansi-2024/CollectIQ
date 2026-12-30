@@ -17,6 +17,60 @@ export interface OrganizationSummary {
   default_currency: string;
   timezone: string;
   default_credit_terms_days: number;
+  is_demo?: boolean;
+  demo_key?: string | null;
+  available_cash?: string | null;
+}
+
+export interface DemoFileItem {
+  filename: string;
+  label: string;
+  category: string;
+  media_type: string;
+  description: string;
+}
+
+export interface DemoStatusResponse {
+  enabled: boolean;
+  allowlist_configured: boolean;
+  is_allowed: boolean;
+  is_current_org_demo: boolean;
+  has_demo_workspace: boolean;
+  demo_organization_id: string | null;
+  demo_organization_name: string | null;
+  files: DemoFileItem[];
+}
+
+export interface DemoWorkspaceResponse {
+  created: boolean;
+  auth: AuthResponse;
+  summary: {
+    organization_id: string;
+    organization_name: string;
+    is_demo: boolean;
+    counts: Record<string, number>;
+    financials: {
+      currency: string;
+      total_outstanding: string;
+      total_overdue: string;
+      available_cash: string;
+      upcoming_salary_obligation: string;
+      aging_reconciled: boolean;
+      open_invoices_count: number;
+      overdue_invoices_count: number;
+    };
+    intelligence: {
+      predictiq_status: string;
+      invoices_scored: number;
+      drift_alerts_count: number | null;
+      cashiq_forecast: {
+        total_expected_inflow: string;
+        total_upcoming_obligations: string;
+        projected_net_position: string;
+        no_double_counting_verified: boolean;
+      } | null;
+    };
+  };
 }
 
 export interface UserSummary {

@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/Primitives";
 import { ErrorBanner, StatusBadge } from "@/components/ui/States";
 import { useAuth } from "@/features/auth/AuthContext";
+import { LoadDemoWorkspaceCard } from "@/features/demo/DemoWorkspaceControls";
 import { WorkspaceLayout } from "@/layouts/WorkspaceLayout";
 import { apiRequest } from "@/services/api";
 import type { CustomerItem, PaginatedResponse } from "@/types/api";
@@ -209,7 +210,7 @@ export function SettingsPage() {
       }),
     onSuccess: () => {
       setErrMsg(null);
-      setFeedback("Organization profile & GSTIN updated.");
+      setFeedback("Business profile & GSTIN updated.");
       queryClient.invalidateQueries({ queryKey: ["onboarding-status"] });
     },
     onError: (err) => setErrMsg(err instanceof Error ? err.message : "Failed to update profile."),
@@ -308,9 +309,9 @@ export function SettingsPage() {
 
   return (
     <WorkspaceLayout
-      title="Settings, Onboarding & Governance"
-      subtitle="Organization profile, guided pilot setup, collection guardrails, buyer portal links, automation safety & honest connector health"
-      breadcrumbs={[{ label: "Administration", to: "/" }, { label: "Settings" }]}
+      title="Settings"
+      subtitle="Business profile, setup checklist, reminder rules, customer portal links, connected apps, and data export"
+      breadcrumbs={[{ label: "Home", to: "/" }, { label: "Settings" }]}
     >
       <div className="space-y-5">
         {feedback && <ToastBanner message={feedback} onDismiss={() => setFeedback(null)} />}
@@ -321,20 +322,22 @@ export function SettingsPage() {
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: "org", label: "Organization" },
-            { id: "onboarding", label: "Onboarding" },
-            { id: "policy", label: "Collection Policy" },
-            { id: "automation", label: "Automation" },
-            { id: "portal", label: "Buyer Portal" },
-            { id: "integrations", label: "Integrations" },
-            { id: "plan", label: "Usage & Plans" },
+            { id: "org", label: "Business profile" },
+            { id: "onboarding", label: "Setup checklist" },
+            { id: "policy", label: "Reminder rules" },
+            { id: "automation", label: "Safety pause" },
+            { id: "portal", label: "Customer portal" },
+            { id: "integrations", label: "Connected apps" },
+            { id: "plan", label: "Plans & usage" },
           ]}
         />
 
         {tab === "org" && (
+          <div className="space-y-4">
+          <LoadDemoWorkspaceCard compact />
           <Card>
             <SectionHeader
-              title="Organization Profile"
+              title="Business profile"
               description="Active tenant boundary and authenticated user access level."
               actions={
                 isAdmin && (
@@ -456,6 +459,7 @@ export function SettingsPage() {
               </div>
             )}
           </Card>
+          </div>
         )}
 
         {tab === "onboarding" && (
@@ -635,7 +639,7 @@ export function SettingsPage() {
         {tab === "automation" && (
           <Card>
             <SectionHeader
-              title="Automation Safety & Emergency Pause"
+              title="Reminder rules & emergency pause"
               description="Redis/Celery workers halt strictly at manual-dispatch review after checking consent, disputes, promises, quiet hours, and caps."
             />
             <div className="space-y-4 p-5 text-xs">
@@ -837,7 +841,7 @@ export function SettingsPage() {
                     {rzpQuery.data?.credential_source ?? "env"}
                   </span>
                   <Link to="/recoveriq" className="font-semibold text-[#2563EB] hover:underline">
-                    Verify in RecoverIQ →
+                    Manage payment links →
                   </Link>
                 </div>
               </Card>
@@ -847,7 +851,7 @@ export function SettingsPage() {
                   <div className="flex items-center gap-2">
                     <PlugZap className="h-4 w-4 text-[#2563EB]" aria-hidden="true" />
                     <h3 className="font-heading text-sm font-bold text-[#0F172A]">
-                      AgentIQ LLM Provider
+                      Message assistant account
                     </h3>
                   </div>
                   <StatusBadge
@@ -885,7 +889,7 @@ export function SettingsPage() {
 
               <Card className="p-5">
                 <h3 className="font-heading text-sm font-bold text-[#0F172A]">
-                  Document Ingestion &amp; OCR
+                  PDF &amp; document reading
                 </h3>
                 <div className="mt-3 space-y-2.5 text-xs">
                   <div className="flex items-center justify-between">

@@ -164,7 +164,7 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
 
   if (!response.ok) {
     const env = (payload ?? {}) as ErrorEnvelope;
-    const requestId = env.error?.request_id ?? response.headers.get("X-Request-ID");
+    const requestId = env.error?.request_id ?? response.headers?.get?.("X-Request-ID") ?? null;
     const serverMessage = env.error?.message || env.detail;
     const message = friendlyHttpMessage(
       response.status,

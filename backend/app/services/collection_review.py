@@ -20,9 +20,12 @@ from app.modules.receivables.money import business_today
 from app.modules.receivables.service import TERMINAL_INACTIVE_STATUSES
 from app.services.audit import record_audit_log
 from app.services.automation_gates import is_automation_paused
+from app.services.demo_guard import is_demo_organization
 
 
 def review_task(db: Session, org: UUID, task_id: UUID, approval_id: UUID) -> str:
+    if is_demo_organization(db, org):
+        return "demo_workspace_blocked"
     paused, _ = is_automation_paused(db, organization_id=org)
     if paused:
         return "automation_paused"

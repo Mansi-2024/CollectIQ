@@ -9,7 +9,7 @@ import {
   Trash2,
   Wallet,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import {
   Bar,
@@ -193,7 +193,7 @@ const obligationSchema = z.object({
 type ObligationFormValues = z.infer<typeof obligationSchema>;
 
 export function CashIQPage() {
-  const { canWrite } = useAuth();
+  const { canWrite, organization } = useAuth();
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<"forecast" | "rescue" | "twin">("forecast");
   const [scenario, setScenario] = useState<"conservative" | "expected" | "optimistic">("expected");
@@ -204,14 +204,21 @@ export function CashIQPage() {
   const [formErr, setFormErr] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Cash Rescue Planner state
-  const [openingCash, setOpeningCash] = useState("0.00");
+  // Cash Rescue Planner state (seeded honestly from org.available_cash when recorded)
+  const [openingCash, setOpeningCash] = useState(() => organization?.available_cash ?? "0.00");
   const [selectedKeys, setSelectedKeys] = useState<Record<string, boolean>>({});
   const [editedTargets, setEditedTargets] = useState<Record<string, string>>({});
 
   // What-If Digital Twin state
   const [twinName, setTwinName] = useState("Major Buyer Delay +21d");
-  const [twinOpening, setTwinOpening] = useState("50000.00");
+  const [twinOpening, setTwinOpening] = useState(() => organization?.available_cash ?? "50000.00");
+
+  useEffect(() => {
+    if (organization?.available_cash) {
+      setOpeningCash(organization.available_cash);
+      setTwinOpening(organization.available_cash);
+    }
+  }, [organization?.id, organization?.available_cash]);
   const [twinCapacity, setTwinCapacity] = useState(85);
   const [twinInvoiceId, setTwinInvoiceId] = useState("");
   const [twinDelayShift, setTwinDelayShift] = useState("21");
@@ -388,9 +395,9 @@ export function CashIQPage() {
 
   return (
     <WorkspaceLayout
-      title="CashIQ — Cash-Flow, Rescue & Digital Twin"
-      subtitle="Probability-weighted receipts, obligation-aware Cash Rescue Planner, and isolated What-If simulation"
-      breadcrumbs={[{ label: "Intelligence", to: "/" }, { label: "CashIQ" }]}
+      title="Cash Flow"
+      subtitle="Expected collections, upcoming expenses, shortfall planning, and safe what-if analysis"
+      breadcrumbs={[{ label: "Home", to: "/" }, { label: "Cash Flow" }]}
       actions={
         <div className="flex flex-wrap items-center gap-2">
           {activeTab === "forecast" && (
@@ -415,7 +422,7 @@ export function CashIQPage() {
             aria-label="Forecast horizon"
             value={String(horizonWeeks)}
             onChange={(e) => setHorizonWeeks(Number(e.target.value) as 4 | 8 | 12)}
-            className="w-auto py-1.5 text-xs"
+            className="w-28 py-1.5 text-xs"
           >
             <option value="4">4 weeks</option>
             <option value="8">8 weeks</option>
@@ -431,7 +438,7 @@ export function CashIQPage() {
               }}
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              Add Obligation
+              Add expense
             </Button>
           )}
         </div>
@@ -441,17 +448,17 @@ export function CashIQPage() {
         {feedback && <ToastBanner message={feedback} onDismiss={() => setFeedback(null)} />}
 
         <Tabs
-          ariaLabel="CashIQ tools"
+          ariaLabel="Cash flow tools"
           value={activeTab}
           onChange={setActiveTab}
           tabs={[
-            { id: "forecast", label: "Forecast & Obligations", count: obligations.length },
+            { id: "forecast", label: "Forecast & upcoming expenses", count: obligations.length },
             {
               id: "rescue",
-              label: "Cash Rescue Planner",
+              label: "Manage cash shortfall",
               count: rescue?.shortfalls.length || undefined,
             },
-            { id: "twin", label: "What-If Digital Twin" },
+            { id: "twin", label: "What-if analysis" },
           ]}
         />
 
@@ -461,22 +468,20 @@ export function CashIQPage() {
             {forecastQuery.isLoading && <SkeletonTable rows={5} cols={4} />}
             {forecastQuery.isError && (
               <ErrorBanner
-                message="Failed to load CashIQ forecast."
+                message="Could not load cash flow forecast."
                 onRetry={() => forecastQuery.refetch()}
               />
             )}
 
             {data && (
               <>
-                <InsightPanel
-                  tone="info"
-                  title={`Forecast Methodology & Limitations (${data.forecast_version ?? "cashiq-v2"})`}
-                >
+                <InsightPanel tone="info" title="How this cash flow estimate works">
                   <p>
-                    {data.disclaimer} ({data.invoices_using_ml_model} via PredictIQ,{" "}
-                    {data.invoices_using_historical_baseline} via customer baseline,{" "}
-                    {data.invoices_promise_adjusted ?? 0} promise-adjusted,{" "}
-                    {data.invoices_disputed_delayed ?? 0} dispute-delayed.)
+                    Estimates show expected payment timing (not guaranteed receipts):{" "}
+                    {data.invoices_using_ml_model} based on payment risk estimates,{" "}
+                    {data.invoices_using_historical_baseline} based on past customer averages,{" "}
+                    {data.invoices_promise_adjusted ?? 0} adjusted for payment promises,{" "}
+                    {data.invoices_disputed_delayed ?? 0} delayed due to open payment issues.
                   </p>
                   {data.in_horizon_probability !== undefined && (
                     <p className="mt-1">
@@ -535,7 +540,7 @@ export function CashIQPage() {
                 {data.liquidity_warnings.length > 0 && (
                   <InsightPanel
                     tone="danger"
-                    title={`Liquidity Shortfall Warning (${data.liquidity_warnings.length} week${data.liquidity_warnings.length > 1 ? "s" : ""})`}
+                    title="You may run short of cash"
                   >
                     <ul className="list-disc space-y-0.5 pl-4">
                       {data.liquidity_warnings.slice(0, 4).map((w) => (
@@ -547,7 +552,7 @@ export function CashIQPage() {
                       onClick={() => setActiveTab("rescue")}
                       className="mt-2 inline-flex items-center gap-1 font-semibold underline"
                     >
-                      Open Cash Rescue Planner →
+                      Open Manage cash shortfall →
                     </button>
                   </InsightPanel>
                 )}
@@ -686,12 +691,12 @@ export function CashIQPage() {
 
             <section>
               <h2 className="mb-3 font-heading text-sm font-semibold text-[#0F172A]">
-                Operating Obligations
+                Upcoming expenses
               </h2>
               {obligations.length === 0 ? (
                 <EmptyState
                   icon={<Wallet className="h-5 w-5" aria-hidden="true" />}
-                  title="No operating obligations added"
+                  title="No upcoming expenses added"
                   description="Add salaries, supplier payables, factory rent, electricity bills, or loan EMIs to reveal projected liquidity gaps."
                 />
               ) : (
@@ -750,7 +755,7 @@ export function CashIQPage() {
           <div className="space-y-5">
             <Card>
               <SectionHeader
-                title="Cash Rescue Planner Controls"
+                title="Manage cash shortfall"
                 description="Deterministic obligation-aware ranking — never fabricates payment probabilities or double-counts base inflows."
                 actions={
                   <div className="flex flex-wrap items-center gap-2">
@@ -782,7 +787,7 @@ export function CashIQPage() {
             {rescueQuery.isLoading && <SkeletonTable rows={5} cols={6} />}
             {rescueQuery.isError && (
               <ErrorBanner
-                message="Failed to generate Cash Rescue plan."
+                message="Could not build shortfall plan."
                 onRetry={() => rescueQuery.refetch()}
               />
             )}
@@ -1103,7 +1108,7 @@ export function CashIQPage() {
                     onClick={() => simulateMutation.mutate()}
                   >
                     <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
-                    {simulateMutation.isPending ? "Simulating…" : "Run Digital Twin Simulation"}
+                    {simulateMutation.isPending ? "Running…" : "Run what-if analysis"}
                   </Button>
                 </div>
               </div>
@@ -1184,7 +1189,7 @@ export function CashIQPage() {
             <Card>
               <SectionHeader
                 title="Saved Hypothetical Scenarios"
-                description="Historical Digital Twin snapshots stored separately from financial records."
+                description="Saved what-if scenarios are kept separate from your real invoices and payments."
               />
               {(savedScenariosQuery.data ?? []).length === 0 ? (
                 <div className="p-6 text-center text-xs text-[#64748B]">

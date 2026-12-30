@@ -1,78 +1,74 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  Activity,
-  AlertOctagon,
+  BarChart3,
   Bell,
-  Bot,
-  CheckSquare,
   ChevronDown,
   CreditCard,
-  FileSpreadsheet,
   FileText,
-  Handshake,
-  History,
-  LayoutDashboard,
-  Landmark,
-  Link2,
-  ListChecks,
+  HelpCircle,
+  Home,
   LogOut,
   Menu,
+  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
-  Scale,
   Search,
   Settings,
   ShieldCheck,
-  TrendingUp,
   Users,
   Wallet,
   X,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { GlobalSearch } from "@/components/ui/GlobalSearch";
 import { useAuth } from "@/features/auth/AuthContext";
+import { DemoWorkspaceBanner } from "@/features/demo/DemoWorkspaceControls";
 import { apiRequest } from "@/services/api";
 
-const NAV_GROUPS = [
+const PRIMARY_NAV = [
+  { to: "/", label: "Home", icon: Home, match: ["/"] },
   {
-    heading: "Workspace",
-    items: [
-      { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
-      { to: "/collections", label: "Action Centre", icon: ListChecks, end: false },
-      { to: "/customers", label: "Customers", icon: Users, end: false },
-      { to: "/invoices", label: "Invoices", icon: FileText, end: false },
-      { to: "/payments", label: "Payments", icon: CreditCard, end: false },
-    ],
+    to: "/invoices",
+    label: "Invoices",
+    icon: FileText,
+    match: ["/invoices", "/predictiq", "/imports"],
   },
   {
-    heading: "Intelligence",
-    items: [
-      { to: "/predictiq", label: "PredictIQ", icon: TrendingUp, end: false },
-      { to: "/customeriq", label: "CustomerIQ", icon: Activity, end: false },
-      { to: "/agentiq", label: "AgentIQ", icon: Bot, end: false },
-      { to: "/recoveriq", label: "RecoverIQ", icon: Link2, end: false },
-      { to: "/cashiq", label: "CashIQ", icon: Wallet, end: false },
-    ],
+    to: "/customers",
+    label: "Customers",
+    icon: Users,
+    match: ["/customers", "/customeriq"],
   },
   {
-    heading: "Operations",
-    items: [
-      { to: "/promises", label: "Promises", icon: Handshake, end: false },
-      { to: "/disputes", label: "Disputes", icon: AlertOctagon, end: false },
-      { to: "/approvals", label: "Approvals", icon: CheckSquare, end: false },
-      { to: "/msme-protection", label: "MSME Protection", icon: Scale, end: false },
-      { to: "/reconciliation", label: "Reconciliation", icon: Landmark, end: false },
-      { to: "/imports", label: "Data Imports", icon: FileSpreadsheet, end: false },
-    ],
+    to: "/collections",
+    label: "Follow-ups",
+    icon: MessageSquare,
+    match: ["/collections", "/agentiq", "/promises", "/disputes", "/approvals"],
   },
   {
-    heading: "Administration",
-    items: [
-      { to: "/settings", label: "Settings", icon: Settings, end: false },
-      { to: "/audit-logs", label: "Audit Logs", icon: History, end: false },
-    ],
+    to: "/payments",
+    label: "Payments",
+    icon: CreditCard,
+    match: ["/payments", "/recoveriq", "/reconciliation"],
   },
+  {
+    to: "/cashiq",
+    label: "Cash Flow",
+    icon: Wallet,
+    match: ["/cashiq"],
+  },
+  {
+    to: "/reports",
+    label: "Reports",
+    icon: BarChart3,
+    match: ["/reports", "/msme-protection", "/audit-logs"],
+  },
+] as const;
+
+const BOTTOM_NAV = [
+  { to: "/settings", label: "Settings", icon: Settings, match: ["/settings"] },
+  { to: "/help", label: "Help", icon: HelpCircle, match: ["/help"] },
 ] as const;
 
 const COLLAPSED_KEY = "collectiq_sidebar_collapsed";
@@ -96,10 +92,12 @@ export function WorkspaceLayout({
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  const { user, organization, role, logout } = useAuth();
+  const { user, organization, memberships, role, switchOrganization, logout } = useAuth();
+  const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [switchingOrgId, setSwitchingOrgId] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(COLLAPSED_KEY) === "1";
@@ -149,25 +147,79 @@ export function WorkspaceLayout({
     .map((p) => p[0]?.toUpperCase())
     .join("");
 
+  function isRouteActive(matches: readonly string[]): boolean {
+    if (matches.length === 1 && matches[0] === "/") {
+      return location.pathname === "/";
+    }
+    return matches.some((m) => location.pathname === m || location.pathname.startsWith(`${m}/`));
+  }
+
+  function renderNavItems(
+    items: ReadonlyArray<{
+      to: string;
+      label: string;
+      icon: typeof Home;
+      match: readonly string[];
+    }>,
+    isRail: boolean,
+  ) {
+    return items.map(({ to, label, icon: Icon, match }) => {
+      const active = isRouteActive(match);
+      return (
+        <NavLink
+          key={to}
+          to={to}
+          title={isRail ? label : undefined}
+          onClick={() => setMobileOpen(false)}
+          aria-current={active ? "page" : undefined}
+          className={`flex items-center rounded-md border-l-[3px] text-[15px] transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:outline-none [@media(min-height:800px)]:text-[16px] ${
+            isRail
+              ? "h-[44px] justify-center border-l-transparent p-0 [@media(min-height:800px)]:h-[48px]"
+              : "h-[44px] justify-between gap-2 px-[16px] [@media(min-height:800px)]:h-[52px]"
+          } ${
+            active
+              ? isRail
+                ? "bg-[#EFF6FF] font-semibold text-[#2563EB]"
+                : "border-l-[#2563EB] bg-[#EFF6FF] font-semibold text-[#2563EB]"
+              : "border-l-transparent font-medium text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+          }`}
+        >
+          <span className="flex min-w-0 items-center gap-[14px]">
+            <Icon className="h-[20px] w-[20px] shrink-0 [@media(min-height:800px)]:h-[22px] [@media(min-height:800px)]:w-[22px]" aria-hidden="true" />
+            {!isRail && <span className="truncate leading-none">{label}</span>}
+          </span>
+          {!isRail && to === "/collections" && pendingApprovals > 0 && (
+            <span className="tabular-nums shrink-0 rounded bg-[#DBEAFE] px-1.5 py-0.5 text-[11px] font-semibold text-[#1D4ED8]">
+              {pendingApprovals}
+            </span>
+          )}
+        </NavLink>
+      );
+    });
+  }
+
   function renderSidebar(isMobile: boolean) {
     const isRail = !isMobile && collapsed;
     return (
       <div className="flex h-full flex-col bg-white">
         <div
-          className={`flex items-center border-b border-[#E2E8F0] py-3.5 ${
+          className={`flex items-center border-b border-[#E2E8F0] py-3 [@media(min-height:800px)]:py-3.5 ${
             isRail ? "justify-center px-2" : "justify-between px-4"
           }`}
         >
-          <Link to="/" className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#2563EB] text-white">
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+          <Link to="/" className="flex min-w-0 items-center gap-3">
+            <div className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-lg bg-[#2563EB] text-white [@media(min-height:800px)]:h-[44px] [@media(min-height:800px)]:w-[44px]">
+              <ShieldCheck className="h-[22px] w-[22px]" aria-hidden="true" />
             </div>
             {!isRail && (
               <div className="min-w-0">
-                <span className="block font-heading text-sm font-extrabold tracking-tight text-[#0F172A]">
+                <span className="block font-heading text-[21px] leading-tight font-semibold tracking-tight text-[#0F172A]">
                   CollectIQ
                 </span>
-                <span className="block truncate text-[11px] text-[#64748B]">
+                <span
+                  title={organization?.name ?? "Workspace"}
+                  className="block truncate text-xs text-[#64748B]"
+                >
                   {organization?.name ?? "Workspace"}
                 </span>
               </div>
@@ -177,84 +229,65 @@ export function WorkspaceLayout({
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
-              className="rounded-md p-1 text-[#64748B] hover:bg-[#F1F5F9]"
+              className="rounded-md p-1.5 text-[#64748B] transition-colors duration-150 hover:bg-[#F1F5F9]"
               aria-label="Close navigation menu"
             >
-              <X className="h-4 w-4" aria-hidden="true" />
+              <X className="h-5 w-5" aria-hidden="true" />
             </button>
           )}
         </div>
 
         <nav
-          aria-label="Workspace navigation"
-          className={`flex-1 space-y-4 overflow-y-auto py-3 ${isRail ? "px-2" : "px-3"}`}
+          aria-label="Primary navigation"
+          className={`flex flex-1 flex-col gap-[4px] overflow-y-auto py-3 [@media(min-height:800px)]:gap-[6px] [@media(min-height:800px)]:py-4 ${
+            isRail ? "px-2" : "px-2.5"
+          }`}
         >
-          {NAV_GROUPS.map((group) => (
-            <div key={group.heading}>
-              {!isRail && (
-                <p className="mb-1 px-2.5 text-[10px] font-semibold tracking-wider text-[#94A3B8] uppercase">
-                  {group.heading}
-                </p>
-              )}
-              <div className="space-y-0.5">
-                {group.items.map(({ to, label, icon: Icon, end }) => (
-                  <NavLink
-                    key={to}
-                    to={to}
-                    end={end}
-                    title={isRail ? label : undefined}
-                    onClick={() => setMobileOpen(false)}
-                    className={({ isActive }) =>
-                      `flex items-center rounded-md text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:outline-none ${
-                        isRail ? "justify-center p-2" : "justify-between gap-2 px-2.5 py-2"
-                      } ${
-                        isActive
-                          ? "bg-[#EFF6FF] text-[#2563EB]"
-                          : "text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
-                      }`
-                    }
-                  >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      {!isRail && <span className="truncate">{label}</span>}
-                    </span>
-                    {!isRail && to === "/approvals" && pendingApprovals > 0 && (
-                      <span className="tabular-nums rounded bg-[#EFF6FF] px-1.5 py-0.5 text-[10px] font-semibold text-[#2563EB]">
-                        {pendingApprovals}
-                      </span>
-                    )}
-                  </NavLink>
-                ))}
-              </div>
-            </div>
-          ))}
+          {renderNavItems(PRIMARY_NAV, isRail)}
         </nav>
 
-        <div className="border-t border-[#E2E8F0] p-2.5">
+        <div
+          className={`flex flex-col gap-[4px] border-t border-[#E2E8F0] py-2.5 [@media(min-height:800px)]:gap-[6px] [@media(min-height:800px)]:py-3 ${
+            isRail ? "px-2" : "px-2.5"
+          }`}
+        >
+          <nav
+            aria-label="Account navigation"
+            className="flex flex-col gap-[4px] [@media(min-height:800px)]:gap-[6px]"
+          >
+            {renderNavItems(BOTTOM_NAV, isRail)}
+          </nav>
+
           {!isMobile && (
             <button
               type="button"
               onClick={() => setCollapsed((c) => !c)}
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className={`mb-2 flex w-full items-center rounded-md px-2 py-1.5 text-[11px] font-medium text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] ${
-                isRail ? "justify-center" : "gap-2"
+              className={`mt-1 flex h-[40px] w-full items-center rounded-md text-[14px] font-medium text-[#64748B] transition-colors duration-150 hover:bg-[#F1F5F9] hover:text-[#0F172A] focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:outline-none ${
+                isRail ? "justify-center px-2" : "gap-[14px] px-[16px]"
               }`}
             >
               {collapsed ? (
-                <PanelLeftOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <PanelLeftOpen className="h-[20px] w-[20px] shrink-0" aria-hidden="true" />
               ) : (
                 <>
-                  <PanelLeftClose className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Collapse</span>
+                  <PanelLeftClose className="h-[20px] w-[20px] shrink-0" aria-hidden="true" />
+                  <span>Collapse menu</span>
                 </>
               )}
             </button>
           )}
+
           {!isRail && (
-            <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2 text-[11px]">
-              <p className="truncate font-semibold text-[#0F172A]">{organization?.name}</p>
-              <p className="truncate text-[#64748B] capitalize">
-                {role ?? "member"} · {organization?.timezone ?? "Asia/Kolkata"}
+            <div className="mt-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs">
+              <p
+                title={organization?.name}
+                className="truncate font-semibold text-[#0F172A]"
+              >
+                {organization?.name}
+              </p>
+              <p className="truncate text-[11px] text-[#64748B] capitalize">
+                {organization?.is_demo ? "Demo workspace" : (role ?? "member")} · INR
               </p>
             </div>
           )}
@@ -264,10 +297,10 @@ export function WorkspaceLayout({
   }
 
   return (
-    <div className="flex min-h-screen bg-[#F8FAFC] text-[#111827]">
+    <div className="flex min-h-screen bg-[#F8FAFC] text-[#0F172A]">
       <aside
         className={`hidden shrink-0 border-r border-[#E2E8F0] transition-[width] duration-150 lg:sticky lg:top-0 lg:block lg:h-screen ${
-          collapsed ? "w-16" : "w-60"
+          collapsed ? "w-16" : "w-56"
         }`}
       >
         {renderSidebar(false)}
@@ -287,14 +320,14 @@ export function WorkspaceLayout({
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Global Top Bar */}
+        <DemoWorkspaceBanner />
         <header className="sticky top-0 z-20 border-b border-[#E2E8F0] bg-white">
           <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
-                className="rounded-md border border-[#E2E8F0] p-1.5 text-[#0F172A] hover:bg-[#F8FAFC] lg:hidden"
+                className="rounded-md border border-[#E2E8F0] p-1.5 text-[#0F172A] hover:bg-[#F8FAFC] focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:outline-none lg:hidden"
                 aria-label="Open navigation menu"
               >
                 <Menu className="h-4 w-4" aria-hidden="true" />
@@ -302,12 +335,12 @@ export function WorkspaceLayout({
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
-                className="flex min-w-0 items-center gap-2 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs text-[#64748B] transition-colors hover:border-[#CBD5E1] hover:text-[#0F172A] sm:w-64"
-                aria-label="Open quick search"
+                className="flex min-w-0 items-center gap-2 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs text-[#64748B] transition-colors hover:border-[#CBD5E1] hover:text-[#0F172A] focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:outline-none sm:w-64"
+                aria-label="Search customers and invoices"
               >
                 <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">Search invoices, buyers…</span>
-                <kbd className="ml-auto hidden rounded border border-[#E2E8F0] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#64748B] sm:inline">
+                <span className="truncate">Search customers, invoices…</span>
+                <kbd className="ml-auto hidden shrink-0 rounded border border-[#E2E8F0] bg-white px-1.5 py-0.5 font-mono text-[10px] whitespace-nowrap text-[#64748B] sm:inline">
                   Ctrl K
                 </kbd>
               </button>
@@ -317,10 +350,10 @@ export function WorkspaceLayout({
               <Link
                 to="/approvals"
                 className="relative inline-flex items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#475569] hover:border-[#CBD5E1] hover:text-[#0F172A] focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:outline-none"
-                aria-label={`Pending approvals: ${pendingApprovals}`}
+                aria-label={`Needs approval: ${pendingApprovals}`}
               >
                 <Bell className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Approvals</span>
+                <span className="hidden sm:inline">Needs approval</span>
                 {pendingApprovals > 0 && (
                   <span className="tabular-nums rounded bg-[#2563EB] px-1.5 py-0.5 text-[10px] font-semibold text-white">
                     {pendingApprovals}
@@ -347,7 +380,7 @@ export function WorkspaceLayout({
                 {profileOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 mt-1.5 w-56 rounded-lg border border-[#E2E8F0] bg-white p-1.5 shadow-overlay"
+                    className="absolute right-0 mt-1.5 w-60 rounded-lg border border-[#E2E8F0] bg-white p-1.5 shadow-overlay"
                   >
                     <div className="border-b border-[#E2E8F0] px-2.5 py-2 text-xs">
                       <p className="truncate font-semibold text-[#0F172A]">{user?.full_name}</p>
@@ -356,6 +389,45 @@ export function WorkspaceLayout({
                         {role ?? "member"} · {organization?.default_currency ?? "INR"}
                       </p>
                     </div>
+                    {memberships.length > 1 && (
+                      <div className="border-b border-[#E2E8F0] px-1 py-1.5">
+                        <p className="px-1.5 pb-1 text-[10px] font-semibold tracking-wider text-[#94A3B8] uppercase">
+                          Switch Workspace
+                        </p>
+                        {memberships.map((m) => {
+                          const active = m.organization.id === organization?.id;
+                          return (
+                            <button
+                              key={m.organization.id}
+                              role="menuitem"
+                              type="button"
+                              disabled={active || switchingOrgId !== null}
+                              onClick={async () => {
+                                setSwitchingOrgId(m.organization.id);
+                                try {
+                                  await switchOrganization(m.organization.id);
+                                  setProfileOpen(false);
+                                } finally {
+                                  setSwitchingOrgId(null);
+                                }
+                              }}
+                              className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[11px] font-medium transition-colors ${
+                                active
+                                  ? "bg-[#EFF6FF] text-[#1E40AF]"
+                                  : "text-[#0F172A] hover:bg-[#F1F5F9]"
+                              }`}
+                            >
+                              <span className="truncate">{m.organization.name}</span>
+                              {m.organization.is_demo && (
+                                <span className="shrink-0 rounded border border-[#BFDBFE] bg-[#EFF6FF] px-1 py-0.5 text-[9px] font-semibold text-[#1E40AF]">
+                                  Sample
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                     <Link
                       role="menuitem"
                       to="/settings"
@@ -363,7 +435,16 @@ export function WorkspaceLayout({
                       className="mt-1 flex items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-[#0F172A] hover:bg-[#F1F5F9]"
                     >
                       <Settings className="h-3.5 w-3.5 text-[#64748B]" aria-hidden="true" />
-                      Settings & Integrations
+                      Settings &amp; connected apps
+                    </Link>
+                    <Link
+                      role="menuitem"
+                      to="/help"
+                      onClick={() => setProfileOpen(false)}
+                      className="flex items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-[#0F172A] hover:bg-[#F1F5F9]"
+                    >
+                      <HelpCircle className="h-3.5 w-3.5 text-[#64748B]" aria-hidden="true" />
+                      Help &amp; guides
                     </Link>
                     <button
                       role="menuitem"
@@ -383,7 +464,6 @@ export function WorkspaceLayout({
             </div>
           </div>
 
-          {/* Page Title Band */}
           <div className="border-t border-[#F1F5F9] px-4 py-3.5 sm:px-6 lg:px-8">
             {breadcrumbs && breadcrumbs.length > 0 && (
               <nav

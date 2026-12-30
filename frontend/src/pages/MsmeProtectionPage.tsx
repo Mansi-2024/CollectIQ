@@ -21,6 +21,8 @@ import {
   TableShell,
 } from "@/components/ui/Primitives";
 import { EmptyState, ErrorBanner, SkeletonTable, StatusBadge } from "@/components/ui/States";
+import { SectionSubNav } from "@/components/ui/SectionSubNav";
+import { REPORTS_SUBNAV } from "@/components/ui/sectionSubNavConfig";
 import { WorkspaceLayout } from "@/layouts/WorkspaceLayout";
 import { apiRequest } from "@/services/api";
 import { formatINR, formatShortDate, todayIsoDate } from "@/utils/format";
@@ -219,9 +221,13 @@ export function MsmeProtectionPage() {
 
   return (
     <WorkspaceLayout
-      title="MSME Payment Protection"
-      subtitle="MSMED Act, 2006 (Sections 15–19) statutory deadline screening, evidence checklists & indicative interest review"
-      breadcrumbs={[{ label: "Operations", to: "/collections" }, { label: "MSME Protection" }]}
+      title="Payment rights"
+      subtitle="Statutory 45-day payment deadline checks, evidence checklists, and indicative delayed-payment interest"
+      breadcrumbs={[
+        { label: "Home", to: "/" },
+        { label: "Reports", to: "/reports" },
+        { label: "Payment rights" },
+      ]}
       actions={
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" disabled={!data} onClick={downloadEvidenceCsv}>
@@ -236,6 +242,7 @@ export function MsmeProtectionPage() {
       }
     >
       <div className="space-y-5">
+        <SectionSubNav ariaLabel="Reports sections" items={REPORTS_SUBNAV} />
         <InsightPanel tone="warning" title="Indicative Legal Review Aid — Not Legal Advice">
           CollectIQ never files complaints, sends legal threats, or applies the 45-day rule
           indiscriminately. Sections 15–18 protections generally apply only to Udyam-registered{" "}

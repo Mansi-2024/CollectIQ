@@ -13,6 +13,8 @@ import {
   Textarea,
   ToastBanner,
 } from "@/components/ui/Primitives";
+import { SectionSubNav } from "@/components/ui/SectionSubNav";
+import { FOLLOWUPS_SUBNAV } from "@/components/ui/sectionSubNavConfig";
 import { EmptyState, ErrorBanner, SkeletonTable, StatusBadge } from "@/components/ui/States";
 import { useAuth } from "@/features/auth/AuthContext";
 import { WorkspaceLayout } from "@/layouts/WorkspaceLayout";
@@ -140,18 +142,23 @@ export function DisputesPage() {
 
   return (
     <WorkspaceLayout
-      title="Disputes"
-      subtitle="Invoice-scoped reminder pauses while quantity, pricing, delivery, or GST discrepancies are investigated"
-      breadcrumbs={[{ label: "Operations", to: "/" }, { label: "Disputes" }]}
+      title="Payment issues"
+      subtitle="Reminders pause on the affected invoice while quantity, pricing, delivery, or GST issues are resolved"
+      breadcrumbs={[
+        { label: "Home", to: "/" },
+        { label: "Follow-ups", to: "/collections" },
+        { label: "Payment issues" },
+      ]}
       actions={
         canWrite && (
           <Button variant="primary" size="md" onClick={() => setShowCreate(true)}>
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            Log Dispute
+            Report issue
           </Button>
         )
       }
     >
+      <SectionSubNav ariaLabel="Follow-ups sections" items={FOLLOWUPS_SUBNAV} />
       <div className="space-y-4">
         {feedback && <ToastBanner message={feedback} onDismiss={() => setFeedback(null)} />}
 

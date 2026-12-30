@@ -184,10 +184,10 @@ export function PortalPage() {
             </div>
             <div>
               <p className="font-heading text-sm font-extrabold text-[#0F172A]">
-                {data?.organization_name ?? "CollectIQ"} — Buyer Portal
+                {data?.organization_name ?? "CollectIQ"} — Customer Portal
               </p>
               <p className="text-[11px] text-[#64748B]">
-                Secure scoped account statement &amp; payment self-service
+                View your invoices, make a payment, or share an update
               </p>
             </div>
           </div>
@@ -248,13 +248,13 @@ export function PortalPage() {
               value={tab}
               onChange={setTab}
               tabs={[
-                { id: "invoices", label: "Invoices", count: data.invoices.length },
+                { id: "invoices", label: "My invoices", count: data.invoices.length },
                 {
                   id: "payments",
-                  label: "Confirmed Payments",
+                  label: "Payment history",
                   count: data.confirmed_payments.length,
                 },
-                { id: "actions", label: "Commit, Dispute or Ask" },
+                { id: "actions", label: "Promise a payment / Report an issue" },
               ]}
             />
 
@@ -408,15 +408,15 @@ export function PortalPage() {
                       onClick={() => promiseMutation.mutate()}
                     >
                       <Handshake className="h-3.5 w-3.5" aria-hidden="true" />
-                      Submit Commitment
+                      Submit Promise
                     </Button>
                   </div>
                 </Card>
 
                 <Card>
                   <SectionHeader
-                    title="Raise Invoice Dispute"
-                    description="Flag quantity, quality, or billing mismatches. Automated reminders pause during review."
+                    title="Report an issue"
+                    description="Let us know about a quantity, quality, or billing issue. Reminders pause while it is checked."
                   />
                   <div className="space-y-3 p-5 text-xs">
                     <Field label="Invoice" htmlFor="d-inv">
@@ -462,7 +462,7 @@ export function PortalPage() {
                       onClick={() => disputeMutation.mutate()}
                     >
                       <AlertTriangle className="h-3.5 w-3.5 text-[#D97706]" aria-hidden="true" />
-                      Submit Dispute
+                      Report Issue
                     </Button>
                   </div>
                 </Card>

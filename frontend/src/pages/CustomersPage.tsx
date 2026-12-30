@@ -17,6 +17,8 @@ import {
   Tabs,
   ToastBanner,
 } from "@/components/ui/Primitives";
+import { SectionSubNav } from "@/components/ui/SectionSubNav";
+import { CUSTOMERS_SUBNAV } from "@/components/ui/sectionSubNavConfig";
 import { EmptyState, ErrorBanner, SkeletonTable, StatusBadge } from "@/components/ui/States";
 import { useAuth } from "@/features/auth/AuthContext";
 import { WorkspaceLayout } from "@/layouts/WorkspaceLayout";
@@ -227,8 +229,8 @@ export function CustomersPage() {
   return (
     <WorkspaceLayout
       title="Customers"
-      subtitle="B2B buyer directory, credit terms, exposure, and 360° payment profiles"
-      breadcrumbs={[{ label: "Workspace", to: "/" }, { label: "Customers" }]}
+      subtitle="Customer directory, payment terms, balances due, and payment history"
+      breadcrumbs={[{ label: "Home", to: "/" }, { label: "Customers" }]}
       actions={
         canWrite && (
           <Button
@@ -246,6 +248,7 @@ export function CustomersPage() {
       }
     >
       <div className="space-y-4">
+        <SectionSubNav ariaLabel="Customers sections" items={CUSTOMERS_SUBNAV} />
         {feedback && <ToastBanner message={feedback} onDismiss={() => setFeedback(null)} />}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -621,7 +624,7 @@ export function CustomersPage() {
                 )}
                 <div className="pt-2">
                   <Link to="/agentiq" className="font-medium text-[#2563EB] hover:underline">
-                    Open AgentIQ Workspace →
+                    Open customer messages →
                   </Link>
                 </div>
               </div>

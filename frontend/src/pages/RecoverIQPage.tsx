@@ -20,6 +20,8 @@ import {
   Tabs,
   ToastBanner,
 } from "@/components/ui/Primitives";
+import { SectionSubNav } from "@/components/ui/SectionSubNav";
+import { PAYMENTS_SUBNAV } from "@/components/ui/sectionSubNavConfig";
 import { EmptyState, ErrorBanner, SkeletonTable, StatusBadge } from "@/components/ui/States";
 import { useAuth } from "@/features/auth/AuthContext";
 import { WorkspaceLayout } from "@/layouts/WorkspaceLayout";
@@ -180,9 +182,13 @@ export function RecoverIQPage() {
 
   return (
     <WorkspaceLayout
-      title="RecoverIQ — Payment Links & Reconciliation"
-      subtitle="Razorpay Test Payment Links managed from backend environment configuration and verified webhook reconciliation"
-      breadcrumbs={[{ label: "Intelligence", to: "/" }, { label: "RecoverIQ" }]}
+      title="Payment links"
+      subtitle="Share online payment links for open invoices and track verified Razorpay payment updates"
+      breadcrumbs={[
+        { label: "Home", to: "/" },
+        { label: "Payments", to: "/payments" },
+        { label: "Payment links" },
+      ]}
       actions={
         canWrite && (
           <Button
@@ -200,6 +206,7 @@ export function RecoverIQPage() {
         )
       }
     >
+      <SectionSubNav ariaLabel="Payments sections" items={PAYMENTS_SUBNAV} />
       <div className="space-y-5">
         {feedback && <ToastBanner message={feedback} onDismiss={() => setFeedback(null)} />}
         {actionErr && !showCreate && <ErrorBanner message={actionErr} />}
@@ -359,7 +366,7 @@ export function RecoverIQPage() {
         )}
 
         <Tabs
-          ariaLabel="RecoverIQ sections"
+          ariaLabel="Payment links sections"
           value={tab}
           onChange={setTab}
           tabs={[
@@ -520,7 +527,7 @@ export function RecoverIQPage() {
             {!tasksQuery.isLoading && !tasksQuery.isError && tasks.length === 0 && (
               <EmptyState
                 title="No collection tasks queued"
-                description="Follow-up tasks created from the Action Centre or approved from AgentIQ appear here."
+                description="Follow-up tasks created from Today's tasks or approved from Customer messages appear here."
               />
             )}
             {tasks.length > 0 && (

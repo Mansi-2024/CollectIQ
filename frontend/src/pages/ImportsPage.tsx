@@ -10,11 +10,14 @@ import {
   TableShell,
   ToastBanner,
 } from "@/components/ui/Primitives";
+import { SectionSubNav } from "@/components/ui/SectionSubNav";
+import { INVOICES_SUBNAV } from "@/components/ui/sectionSubNavConfig";
 import { EmptyState, ErrorBanner, SkeletonTable, StatusBadge } from "@/components/ui/States";
 import { useAuth } from "@/features/auth/AuthContext";
+import { DemoFilesModal } from "@/features/demo/DemoWorkspaceControls";
 import { WorkspaceLayout } from "@/layouts/WorkspaceLayout";
 import { apiRequest, getStoredToken } from "@/services/api";
-import type { ImportJobItem } from "@/types/api";
+import type { DemoStatusResponse, ImportJobItem } from "@/types/api";
 import { appEnv } from "@/utils/env";
 import { formatShortDate } from "@/utils/format";
 
@@ -44,6 +47,13 @@ export function ImportsPage() {
   const [dragging, setDragging] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [commitSuccess, setCommitSuccess] = useState<string | null>(null);
+  const [demoFilesOpen, setDemoFilesOpen] = useState(false);
+
+  const demoStatusQuery = useQuery({
+    queryKey: ["demo-status"],
+    queryFn: () => apiRequest<DemoStatusResponse>("/api/v1/demo/status"),
+    staleTime: 60_000,
+  });
 
   const jobsQuery = useQuery({
     queryKey: ["imports"],
@@ -175,10 +185,23 @@ export function ImportsPage() {
 
   return (
     <WorkspaceLayout
-      title="Data Imports"
-      subtitle="Guided ingestion for TallyPrime, Zoho Books, CSV/XLSX, digital PDFs, and separate payment exports"
-      breadcrumbs={[{ label: "Operations", to: "/" }, { label: "Data Imports" }]}
+      title="Import data"
+      subtitle="Upload TallyPrime, Zoho Books, Excel, CSV, or digital PDF invoices and customer payment files"
+      breadcrumbs={[
+        { label: "Home", to: "/" },
+        { label: "Invoices", to: "/invoices" },
+        { label: "Import data" },
+      ]}
+      actions={
+        (demoStatusQuery.data?.files?.length ?? 0) > 0 && (
+          <Button variant="secondary" onClick={() => setDemoFilesOpen(true)}>
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Sample files
+          </Button>
+        )
+      }
     >
+      <SectionSubNav ariaLabel="Invoices sections" items={INVOICES_SUBNAV} />
       <div className="space-y-5">
         {/* Guided 6-Step Progress Bar */}
         <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
@@ -559,6 +582,11 @@ export function ImportsPage() {
           </div>
         </Card>
       </div>
+      <DemoFilesModal
+        open={demoFilesOpen}
+        onClose={() => setDemoFilesOpen(false)}
+        files={demoStatusQuery.data?.files ?? []}
+      />
     </WorkspaceLayout>
   );
 }

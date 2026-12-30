@@ -12,6 +12,8 @@ import {
   TableShell,
   ToastBanner,
 } from "@/components/ui/Primitives";
+import { SectionSubNav } from "@/components/ui/SectionSubNav";
+import { INVOICES_SUBNAV } from "@/components/ui/sectionSubNavConfig";
 import { EmptyState, ErrorBanner, SkeletonTable, StatusBadge } from "@/components/ui/States";
 import { useAuth } from "@/features/auth/AuthContext";
 import { WorkspaceLayout } from "@/layouts/WorkspaceLayout";
@@ -128,7 +130,7 @@ export function PredictIQPage() {
     mutationFn: () => apiRequest("/api/v1/predictiq/train", { method: "POST" }),
     onSuccess: () => {
       setActionErr(null);
-      setActionMsg("PredictIQ model trained, calibrated, and registered as active version.");
+      setActionMsg("Payment risk model updated and ready to use.");
       queryClient.invalidateQueries({ queryKey: ["predictiq-risk"] });
       queryClient.invalidateQueries({ queryKey: ["predictiq-evals"] });
     },
@@ -139,7 +141,7 @@ export function PredictIQPage() {
     mutationFn: () => apiRequest("/api/v1/predictiq/score", { method: "POST" }),
     onSuccess: () => {
       setActionErr(null);
-      setActionMsg("Open invoices scored using active versioned PredictIQ model.");
+      setActionMsg("Payment risk updated for all open invoices.");
       queryClient.invalidateQueries({ queryKey: ["predictiq-risk"] });
       queryClient.invalidateQueries({ queryKey: ["cashiq-forecast"] });
     },
@@ -169,9 +171,13 @@ export function PredictIQPage() {
 
   return (
     <WorkspaceLayout
-      title="PredictIQ — Late-Payment Risk"
-      subtitle="Calibrated late-payment probability, delay quantiles, and existing model evaluation metrics"
-      breadcrumbs={[{ label: "Intelligence", to: "/" }, { label: "PredictIQ" }]}
+      title="Payment risk"
+      subtitle="See which open invoices are likely to be paid late and why"
+      breadcrumbs={[
+        { label: "Home", to: "/" },
+        { label: "Invoices", to: "/invoices" },
+        { label: "Payment risk" },
+      ]}
       actions={
         <>
           {isAdmin && (
@@ -182,7 +188,7 @@ export function PredictIQPage() {
               disabled={trainMutation.isPending}
             >
               <Cpu className="h-3.5 w-3.5 text-[#2563EB]" aria-hidden="true" />
-              {trainMutation.isPending ? "Training…" : "Train Model"}
+              {trainMutation.isPending ? "Updating…" : "Update model"}
             </Button>
           )}
           {canWrite && risk?.has_active_model && (
@@ -193,25 +199,22 @@ export function PredictIQPage() {
               disabled={scoreMutation.isPending}
             >
               <Play className="h-3.5 w-3.5" aria-hidden="true" />
-              {scoreMutation.isPending ? "Scoring…" : "Score Open Invoices"}
+              {scoreMutation.isPending ? "Checking…" : "Refresh risk"}
             </Button>
           )}
         </>
       }
     >
+      <SectionSubNav ariaLabel="Invoices sections" items={INVOICES_SUBNAV} />
       <div className="space-y-5">
         {actionErr && <ErrorBanner message={actionErr} />}
         {actionMsg && <ToastBanner message={actionMsg} onDismiss={() => setActionMsg(null)} />}
 
         {activeModel && (
-          <InsightPanel
-            tone="info"
-            title={`Active Model: ${activeModel.version_tag} (${activeModel.classifier_algorithm} + ${activeModel.regressor_algorithm})`}
-          >
-            Training source: <strong>{activeModel.dataset_source}</strong> (synthetic benchmark —
-            not live pilot performance). Calibration: {activeModel.calibration_method}. Test window:{" "}
-            {activeModel.test_window_start ?? "—"} → {activeModel.test_window_end ?? "—"}.
-            Predictions are probabilistic decision support, not guarantees.
+          <InsightPanel tone="info" title="About these payment delay estimates">
+            Estimates use historical payment patterns to highlight invoices that may be paid late.
+            Source: <strong>{activeModel.dataset_source}</strong> (sample benchmark — actual buyer
+            behaviour can vary). Always review supporting evidence before acting.
           </InsightPanel>
         )}
 
@@ -221,7 +224,7 @@ export function PredictIQPage() {
             message={
               riskQuery.error instanceof Error
                 ? riskQuery.error.message
-                : "Could not load PredictIQ data."
+                : "Could not load payment risk data."
             }
             onRetry={() => riskQuery.refetch()}
           />
@@ -230,8 +233,8 @@ export function PredictIQPage() {
         {risk && !risk.has_active_model && (
           <EmptyState
             icon={<TrendingUp className="h-5 w-5" aria-hidden="true" />}
-            title="No PredictIQ model trained yet"
-            description="Train a versioned PredictIQ model first to evaluate late-payment probabilities and expected delay ranges. No hardcoded predictions are shown."
+            title="Payment risk is not set up yet"
+            description="Train a risk model to estimate delay risk and expected payment dates for your open invoices. No made-up numbers are shown."
             action={
               isAdmin ? (
                 <Button
@@ -240,7 +243,7 @@ export function PredictIQPage() {
                   onClick={() => trainMutation.mutate()}
                   disabled={trainMutation.isPending}
                 >
-                  {trainMutation.isPending ? "Training…" : "Train PredictIQ Model"}
+                  {trainMutation.isPending ? "Setting up…" : "Set up payment risk"}
                 </Button>
               ) : undefined
             }

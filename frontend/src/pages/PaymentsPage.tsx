@@ -15,6 +15,8 @@ import {
   TableShell,
   ToastBanner,
 } from "@/components/ui/Primitives";
+import { SectionSubNav } from "@/components/ui/SectionSubNav";
+import { PAYMENTS_SUBNAV } from "@/components/ui/sectionSubNavConfig";
 import { EmptyState, ErrorBanner, SkeletonTable, StatusBadge } from "@/components/ui/States";
 import { useAuth } from "@/features/auth/AuthContext";
 import { WorkspaceLayout } from "@/layouts/WorkspaceLayout";
@@ -172,9 +174,9 @@ export function PaymentsPage() {
 
   return (
     <WorkspaceLayout
-      title="Payments"
-      subtitle="Transaction ledger, invoice allocations, unallocated advances, and audit-safe reversals"
-      breadcrumbs={[{ label: "Workspace", to: "/" }, { label: "Payments" }]}
+      title="Received payments"
+      subtitle="Record customer payments, match them to invoices, and reverse entries safely if needed"
+      breadcrumbs={[{ label: "Home", to: "/" }, { label: "Payments" }]}
       actions={
         canWrite && (
           <Button
@@ -192,6 +194,7 @@ export function PaymentsPage() {
       }
     >
       <div className="space-y-4">
+        <SectionSubNav ariaLabel="Payments sections" items={PAYMENTS_SUBNAV} />
         {feedback && <ToastBanner message={feedback} onDismiss={() => setFeedback(null)} />}
         {formError && !showCreate && <ErrorBanner message={formError} />}
 

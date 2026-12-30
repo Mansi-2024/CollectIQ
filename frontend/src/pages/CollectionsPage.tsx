@@ -15,6 +15,8 @@ import {
   Tabs,
   ToastBanner,
 } from "@/components/ui/Primitives";
+import { SectionSubNav } from "@/components/ui/SectionSubNav";
+import { FOLLOWUPS_SUBNAV } from "@/components/ui/sectionSubNavConfig";
 import { EmptyState, ErrorBanner, SkeletonTable, StatusBadge } from "@/components/ui/States";
 import { useAuth } from "@/features/auth/AuthContext";
 import { WorkspaceLayout } from "@/layouts/WorkspaceLayout";
@@ -164,7 +166,7 @@ export function CollectionsPage() {
       setInvoiceId("");
       setTitle("");
       setErrMsg(null);
-      setFeedback("Follow-up task added to the Action Centre.");
+      setFeedback("Follow-up task added.");
       queryClient.invalidateQueries({ queryKey: ["collections-tasks"] });
       queryClient.invalidateQueries({ queryKey: ["collections-summary"] });
       queryClient.invalidateQueries({ queryKey: ["action-centre"] });
@@ -176,7 +178,7 @@ export function CollectionsPage() {
     mutationFn: (taskId: string) =>
       apiRequest(`/api/v1/action-centre/tasks/${taskId}/complete`, {
         method: "POST",
-        body: JSON.stringify({ completion_notes: "Marked complete in Action Centre." }),
+        body: JSON.stringify({ completion_notes: "Marked done in Today's Tasks." }),
       }),
     onSuccess: () => {
       setFeedback("Collection task marked completed.");
@@ -196,22 +198,20 @@ export function CollectionsPage() {
 
   return (
     <WorkspaceLayout
-      title="Action Centre"
-      subtitle="Unified, deduplicated operational queue aggregating Disputes, Approvals, Promises, Tasks, CustomerIQ, PredictIQ & CashIQ"
-      breadcrumbs={[{ label: "Workspace", to: "/" }, { label: "Action Centre" }]}
+      title="Today's tasks"
+      subtitle="All follow-ups, payment promises, payment issues, and approvals in one place"
+      breadcrumbs={[
+        { label: "Home", to: "/" },
+        { label: "Follow-ups", to: "/collections" },
+        { label: "Today's tasks" },
+      ]}
       actions={
         <div className="flex flex-wrap gap-2">
-          <Link
-            to="/msme-protection"
-            className="rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
-          >
-            MSME Protection
-          </Link>
           <Link
             to="/settings"
             className="rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
           >
-            Collection Policy
+            Reminder rules
           </Link>
           {canWrite && (
             <Button
@@ -223,18 +223,19 @@ export function CollectionsPage() {
               }}
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              New Task
+              New task
             </Button>
           )}
         </div>
       }
     >
+      <SectionSubNav ariaLabel="Follow-ups sections" items={FOLLOWUPS_SUBNAV} />
       <div className="space-y-5">
         {feedback && <ToastBanner message={feedback} onDismiss={() => setFeedback(null)} />}
         {errMsg && <ErrorBanner message={errMsg} />}
         {summaryQuery.isError && (
           <ErrorBanner
-            message="Failed to load Action Centre summary."
+            message="Could not load follow-up summary."
             onRetry={() => summaryQuery.refetch()}
           />
         )}
@@ -251,18 +252,18 @@ export function CollectionsPage() {
         )}
 
         <Tabs
-          ariaLabel="Action Centre queues"
+          ariaLabel="Follow-up queues"
           value={tab}
           onChange={setTab}
           tabs={[
             {
               id: "unified",
-              label: "Unified Queue",
+              label: "All priorities",
               count: unifiedQuery.data?.total_actions,
             },
-            { id: "tasks", label: "Follow-Up Tasks", count: tasks.length },
-            { id: "overdue", label: "Overdue Bills", count: data?.overdue_invoices_count },
-            { id: "approvals", label: "Pending Approvals", count: data?.pending_approvals_count },
+            { id: "tasks", label: "Tasks", count: tasks.length },
+            { id: "overdue", label: "Overdue bills", count: data?.overdue_invoices_count },
+            { id: "approvals", label: "Needs approval", count: data?.pending_approvals_count },
           ]}
         />
 
@@ -316,15 +317,15 @@ export function CollectionsPage() {
             {unifiedQuery.isLoading && <SkeletonTable rows={5} cols={6} />}
             {unifiedQuery.isError && (
               <ErrorBanner
-                message="Failed to load unified Action Centre queue."
+                message="Could not load today's tasks."
                 onRetry={() => unifiedQuery.refetch()}
               />
             )}
             {!unifiedQuery.isLoading && !unifiedQuery.isError && unifiedItems.length === 0 && (
               <EmptyState
                 icon={<CheckSquare className="h-5 w-5" aria-hidden="true" />}
-                title="Queue is clear"
-                description="No open actions match the current filters across PredictIQ, CustomerIQ, AgentIQ, RecoverIQ, or CashIQ."
+                title="All caught up"
+                description="No open items match your current filters. Check back later or add a new task."
               />
             )}
             {unifiedItems.length > 0 && (
@@ -406,7 +407,7 @@ export function CollectionsPage() {
               <EmptyState
                 icon={<ListChecks className="h-5 w-5" aria-hidden="true" />}
                 title="No follow-up tasks scheduled"
-                description="Create a task for any buyer or approve AgentIQ/Cash Rescue proposals to populate this operational queue."
+                description="Add a follow-up task for any customer or approve suggested items to build your daily list."
               />
             )}
             {tasks.length > 0 && (

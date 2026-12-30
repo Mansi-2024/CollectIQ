@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
@@ -42,6 +43,13 @@ class OrganizationSummary(BaseModel):
     default_currency: str
     timezone: str
     default_credit_terms_days: int
+    is_demo: bool = False
+    demo_key: str | None = None
+    available_cash: Decimal | None = None
+
+
+class SwitchOrganizationRequest(BaseModel):
+    organization_id: UUID
 
 
 class UserSummary(BaseModel):

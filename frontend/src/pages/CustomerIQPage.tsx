@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card, InsightPanel, SectionHeader, Select } from "@/components/ui/Primitives";
+import { SectionSubNav } from "@/components/ui/SectionSubNav";
+import { CUSTOMERS_SUBNAV } from "@/components/ui/sectionSubNavConfig";
 import { EmptyState, ErrorBanner, SkeletonTable, StatusBadge } from "@/components/ui/States";
 import { WorkspaceLayout } from "@/layouts/WorkspaceLayout";
 import { apiRequest } from "@/services/api";
@@ -90,18 +92,23 @@ export function CustomerIQPage() {
 
   return (
     <WorkspaceLayout
-      title="CustomerIQ — Behaviour & Drift"
-      subtitle="Historical payment reliability, earlier vs. recent timing drift, and cold-start visibility"
-      breadcrumbs={[{ label: "Intelligence", to: "/" }, { label: "CustomerIQ" }]}
+      title="Payment behaviour"
+      subtitle="See how reliably each customer pays and spot customers who are taking longer"
+      breadcrumbs={[
+        { label: "Home", to: "/" },
+        { label: "Customers", to: "/customers" },
+        { label: "Payment behaviour" },
+      ]}
     >
+      <SectionSubNav ariaLabel="Customers sections" items={CUSTOMERS_SUBNAV} />
       <div className="space-y-5">
         <section>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-heading text-sm font-semibold text-[#0F172A]">
-              Payment Drift Alerts ({alerts.length})
+              Changes in payment behaviour ({alerts.length})
             </h2>
             <span className="text-[11px] text-[#64748B]">
-              Evaluates buyers with ≥ 6 settled invoices
+              Checks customers with 6 or more paid invoices
             </span>
           </div>
           {alertsQuery.isLoading && <SkeletonTable rows={3} cols={4} />}
@@ -110,7 +117,7 @@ export function CustomerIQPage() {
               message={
                 alertsQuery.error instanceof Error
                   ? alertsQuery.error.message
-                  : "Could not load drift alerts."
+                  : "Could not load payment behaviour updates."
               }
               onRetry={() => alertsQuery.refetch()}
             />
@@ -118,8 +125,8 @@ export function CustomerIQPage() {
           {!alertsQuery.isLoading && !alertsQuery.isError && alerts.length === 0 && (
             <EmptyState
               icon={<Activity className="h-5 w-5" aria-hidden="true" />}
-              title="No deteriorating behaviour alerts"
-              description="Drift alerts appear when a buyer with at least 6 settled invoices pays significantly slower on their most recent 3 bills compared to baseline."
+              title="No slow-down alerts right now"
+              description="Alerts appear when a customer with at least 6 paid invoices starts paying significantly slower on their most recent 3 bills."
             />
           )}
           {alerts.length > 0 && (
@@ -190,7 +197,7 @@ export function CustomerIQPage() {
           <div className="p-5">
             {!selectedCustomerId && (
               <p className="py-8 text-center text-xs text-[#64748B]">
-                Select a customer above or click &ldquo;Inspect profile&rdquo; on any drift alert.
+                Select a customer above or click &ldquo;Inspect profile&rdquo; on any payment update.
               </p>
             )}
             {profileQuery.isLoading && (

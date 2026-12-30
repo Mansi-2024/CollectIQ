@@ -33,6 +33,7 @@ from app.models.receivables import Invoice
 from app.modules.receivables.money import ZERO, business_today
 from app.modules.receivables.service import TERMINAL_INACTIVE_STATUSES
 from app.services.audit import record_audit_log
+from app.services.demo_guard import is_demo_organization
 
 
 def is_automation_paused(db: Session, *, organization_id: UUID) -> tuple[bool, str | None]:
@@ -210,8 +211,18 @@ def evaluate_dispatch_gates(
 
     quiet_now = _in_quiet_hours(timezone_name, policy.quiet_hours_start, policy.quiet_hours_end)
     provider_ok = _provider_ready(channel)
+    demo_org = is_demo_organization(db, organization_id)
 
     gates = [
+        {
+            "gate": "not_demo_workspace",
+            "passed": not demo_org,
+            "detail": (
+                "Demo workspace: external communication disabled"
+                if demo_org
+                else "Production/live workspace"
+            ),
+        },
         {
             "gate": "emergency_pause_clear",
             "passed": not paused,

@@ -64,6 +64,12 @@ const ReconciliationPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import("@/pages/SettingsPage").then((m) => ({ default: m.SettingsPage })),
 );
+const ReportsPage = lazy(() =>
+  import("@/pages/ReportsPage").then((m) => ({ default: m.ReportsPage })),
+);
+const HelpPage = lazy(() =>
+  import("@/pages/HelpPage").then((m) => ({ default: m.HelpPage })),
+);
 
 function RouteFallback() {
   return (
@@ -123,6 +129,8 @@ function AppRoutes() {
         <Route path="/reconciliation" element={<ReconciliationPage />} />
         <Route path="/portal/:token" element={<PortalPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/help" element={<HelpPage />} />
         <Route path="/audit-logs" element={<AuditLogsPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/terms" element={<TermsPage />} />

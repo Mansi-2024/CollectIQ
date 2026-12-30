@@ -38,6 +38,7 @@ from app.payments.providers.razorpay import (
 )
 from app.schemas.receivables import AllocationItemInput, PaymentCreate
 from app.services.audit import record_audit_log
+from app.services.demo_guard import assert_not_demo_for_external_payment
 
 
 def _parse_allowed_org_id(settings: Settings) -> tuple[UUID | None, str | None]:
@@ -117,6 +118,8 @@ def _resolve_provider_for_org(
     """Resolve `(provider, mode)` from env settings (`env` mode) or org DB (`org_db` mode)."""
     if provider_override is not None:
         return provider_override, "test"
+
+    assert_not_demo_for_external_payment(db, organization_id)
 
     settings = get_settings()
     if settings.razorpay_credential_source == "env":

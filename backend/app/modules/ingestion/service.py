@@ -30,6 +30,7 @@ from app.services.audit import record_audit_log
 INVOICE_FIELD_ALIASES: dict[str, list[str]] = {
     "invoice_number": [
         "invoice_number",
+        "invoice number",
         "invoice no",
         "invoice no.",
         "inv no",

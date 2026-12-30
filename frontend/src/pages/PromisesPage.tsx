@@ -14,6 +14,8 @@ import {
   Textarea,
   ToastBanner,
 } from "@/components/ui/Primitives";
+import { SectionSubNav } from "@/components/ui/SectionSubNav";
+import { FOLLOWUPS_SUBNAV } from "@/components/ui/sectionSubNavConfig";
 import { EmptyState, ErrorBanner, SkeletonTable, StatusBadge } from "@/components/ui/States";
 import { useAuth } from "@/features/auth/AuthContext";
 import { WorkspaceLayout } from "@/layouts/WorkspaceLayout";
@@ -144,18 +146,23 @@ export function PromisesPage() {
 
   return (
     <WorkspaceLayout
-      title="Promises-to-Pay"
-      subtitle="Customer payment commitments tracked strictly against verified, reconciled payments"
-      breadcrumbs={[{ label: "Operations", to: "/" }, { label: "Promises" }]}
+      title="Payment promises"
+      subtitle="Dates and amounts customers said they will pay — never counted as paid until money arrives"
+      breadcrumbs={[
+        { label: "Home", to: "/" },
+        { label: "Follow-ups", to: "/collections" },
+        { label: "Payment promises" },
+      ]}
       actions={
         canWrite && (
           <Button variant="primary" size="md" onClick={() => setShowCreate(true)}>
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            Log Promise
+            Add promise
           </Button>
         )
       }
     >
+      <SectionSubNav ariaLabel="Follow-ups sections" items={FOLLOWUPS_SUBNAV} />
       <div className="space-y-5">
         {feedback && <ToastBanner message={feedback} onDismiss={() => setFeedback(null)} />}
         {promisesQuery.isLoading && <SkeletonTable rows={4} cols={5} />}

@@ -206,7 +206,11 @@ export function LoadDemoWorkspaceCard({ compact = false }: { compact?: boolean }
           ) : (
             <>
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              {status.has_demo_workspace ? "Open Demo Workspace" : "Load Demo Workspace"}
+              {status.has_demo_workspace
+                ? "Open Demo Workspace"
+                : status.access_mode === "all_authenticated"
+                  ? "Explore Demo Workspace"
+                  : "Load Demo Workspace"}
             </>
           )}
         </Button>

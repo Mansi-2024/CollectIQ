@@ -21,10 +21,17 @@ def is_demo_organization(db: Session, organization_id: UUID) -> bool:
 
 
 def is_user_allowed_for_demo(email: str) -> bool:
-    """Check explicit server-side allowlist for hackathon demo workspace access."""
+    """Check server-side eligibility for hackathon demo workspace access.
+
+    - Requires `ENABLE_HACKATHON_DEMO=true`.
+    - When `DEMO_ACCESS_MODE=all_authenticated`, every authenticated user is eligible.
+    - When `DEMO_ACCESS_MODE=restricted` (default), enforces `HACKATHON_DEMO_ALLOWED_EMAILS`.
+    """
     settings = get_settings()
     if not settings.enable_hackathon_demo:
         return False
+    if settings.demo_access_mode == "all_authenticated":
+        return bool(email and email.strip())
     allowed = settings.demo_allowed_emails_set
     if not allowed:
         return False
@@ -32,7 +39,7 @@ def is_user_allowed_for_demo(email: str) -> bool:
 
 
 def assert_demo_access(email: str) -> None:
-    """Raise an explicit 403 error unless demo mode is enabled and email is allowlisted."""
+    """Raise an explicit 403 error unless demo mode is enabled and the user is eligible."""
     settings = get_settings()
     if not settings.enable_hackathon_demo:
         raise CollectIQError(
@@ -41,6 +48,14 @@ def assert_demo_access(email: str) -> None:
             code="DEMO_MODE_DISABLED",
             status_code=403,
         )
+    if settings.demo_access_mode == "all_authenticated":
+        if not email or not email.strip():
+            raise CollectIQError(
+                "An authenticated user email is required to access the demo workspace.",
+                code="DEMO_ACCESS_DENIED",
+                status_code=403,
+            )
+        return
     allowed = settings.demo_allowed_emails_set
     if not allowed:
         raise CollectIQError(

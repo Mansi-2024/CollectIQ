@@ -32,6 +32,7 @@ export interface DemoFileItem {
 
 export interface DemoStatusResponse {
   enabled: boolean;
+  access_mode?: "restricted" | "all_authenticated";
   allowlist_configured: boolean;
   is_allowed: boolean;
   is_current_org_demo: boolean;

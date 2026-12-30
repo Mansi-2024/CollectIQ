@@ -397,3 +397,164 @@ async def test_hackathon_demo_workspace_full_lifecycle_and_safety() -> None:
     finally:
         settings.enable_hackathon_demo = orig_enabled
         settings.hackathon_demo_allowed_emails = orig_allowlist
+
+
+@pytest.mark.asyncio
+async def test_demo_access_mode_all_authenticated_two_judges_isolated() -> None:
+    """Verify two newly registered non-allowlisted users independently get isolated demo orgs."""
+    settings = get_settings()
+    orig_enabled = settings.enable_hackathon_demo
+    orig_mode = settings.demo_access_mode
+    orig_allowlist = settings.hackathon_demo_allowed_emails
+    orig_pay_prov = settings.payment_provider
+    orig_pay_mode = settings.payment_mode
+    orig_sim_enabled = settings.enable_payment_simulator
+
+    suf = uuid.uuid4().hex[:8]
+    judge1_email = f"judge1-{suf}@hackathon.example"
+    judge2_email = f"judge2-{suf}@hackathon.example"
+
+    try:
+        settings.enable_hackathon_demo = True
+        settings.demo_access_mode = "all_authenticated"
+        settings.hackathon_demo_allowed_emails = ""  # Explicitly empty!
+        settings.payment_provider = "simulator"
+        settings.payment_mode = "test"
+        settings.enable_payment_simulator = True
+
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            # 0. Unauthenticated requests remain strictly blocked
+            assert (await client.get("/api/v1/demo/status")).status_code == 401
+            assert (await client.post("/api/v1/demo/workspace")).status_code == 401
+
+            # 1. Register two brand-new accounts NOT in any allowlist
+            r1 = await client.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": judge1_email,
+                    "password": "StrongPassword!123",
+                    "full_name": "Judge One",
+                    "organization_name": f"Judge One Eval {suf}",
+                },
+            )
+            r2 = await client.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": judge2_email,
+                    "password": "StrongPassword!123",
+                    "full_name": "Judge Two",
+                    "organization_name": f"Judge Two Eval {suf}",
+                },
+            )
+            assert r1.status_code == 201 and r2.status_code == 201
+            j1_real_org = r1.json()["organization"]["id"]
+            j2_real_org = r2.json()["organization"]["id"]
+            j1_hdr = {"Authorization": f"Bearer {r1.json()['access_token']}"}
+            j2_hdr = {"Authorization": f"Bearer {r2.json()['access_token']}"}
+
+            # 2. Both see enabled + is_allowed=True + access_mode="all_authenticated"
+            st1 = (await client.get("/api/v1/demo/status", headers=j1_hdr)).json()
+            st2 = (await client.get("/api/v1/demo/status", headers=j2_hdr)).json()
+            assert st1["enabled"] is True and st1["is_allowed"] is True
+            assert st1["access_mode"] == "all_authenticated"
+            assert st2["enabled"] is True and st2["is_allowed"] is True
+            assert st2["access_mode"] == "all_authenticated"
+
+            # 3. Both independently provision isolated synthetic demo workspaces
+            w1 = await client.post("/api/v1/demo/workspace", headers=j1_hdr)
+            w2 = await client.post("/api/v1/demo/workspace", headers=j2_hdr)
+            assert w1.status_code == 200 and w2.status_code == 200
+            b1, b2 = w1.json(), w2.json()
+            assert b1["created"] is True and b2["created"] is True
+
+            d1_org = b1["auth"]["organization"]["id"]
+            d2_org = b2["auth"]["organization"]["id"]
+            assert d1_org != d2_org
+            assert d1_org != j1_real_org and d2_org != j2_real_org
+
+            for body in (b1, b2):
+                assert body["summary"]["counts"]["customers"] == 50
+                assert body["summary"]["counts"]["invoices"] == 500
+                assert body["summary"]["financials"]["total_outstanding"] == "1850000.00"
+                assert body["summary"]["financials"]["total_overdue"] == "780000.00"
+
+            d1_hdr = {"Authorization": f"Bearer {b1['auth']['access_token']}"}
+            d2_hdr = {"Authorization": f"Bearer {b2['auth']['access_token']}"}
+
+            # 4. Reopening is idempotent (no duplication)
+            reopen = (await client.post("/api/v1/demo/workspace", headers=j1_hdr)).json()
+            assert reopen["created"] is False
+            assert reopen["auth"]["organization"]["id"] == d1_org
+            assert reopen["summary"]["counts"]["invoices"] == 500
+
+            # 5. Strict cross-judge isolation & ability to switch back to original org
+            assert (
+                await client.post(
+                    "/api/v1/auth/switch-organization",
+                    headers=j1_hdr,
+                    json={"organization_id": d2_org},
+                )
+            ).status_code == 403
+            assert (
+                await client.post(
+                    "/api/v1/auth/switch-organization",
+                    headers=j2_hdr,
+                    json={"organization_id": d1_org},
+                )
+            ).status_code == 403
+            back_res = await client.post(
+                "/api/v1/auth/switch-organization",
+                headers=d1_hdr,
+                json={"organization_id": j1_real_org},
+            )
+            assert back_res.status_code == 200
+            assert back_res.json()["organization"]["is_demo"] is False
+
+            # 6. Payment simulator enabled in BOTH demo workspaces & blocked on real orgs
+            sim1 = (await client.get("/api/v1/simulator/status", headers=d1_hdr)).json()
+            sim2 = (await client.get("/api/v1/simulator/status", headers=d2_hdr)).json()
+            sim_real = (await client.get("/api/v1/simulator/status", headers=j1_hdr)).json()
+            assert sim1["can_create_links"] is True
+            assert sim2["can_create_links"] is True
+            assert sim_real["can_create_links"] is False
+
+            # 7. Real Razorpay payment link API stays hard-blocked in demo orgs
+            links1 = (await client.get("/api/v1/simulator/payment-links", headers=d1_hdr)).json()
+            assert len(links1["items"]) >= 3
+            sample_inv_id = links1["items"][0]["invoice_id"]
+            rzp_blocked = await client.post(
+                "/api/v1/recoveriq/payment-links",
+                headers=d1_hdr,
+                json={"invoice_id": sample_inv_id, "amount": "1000.00"},
+            )
+            assert rzp_blocked.status_code == 403
+
+            # 8. AI Assistant responds accurately using deterministic grounding (no fake keys)
+            conv_res = await client.post(
+                "/api/v1/assistant/conversations",
+                headers=d1_hdr,
+                json={"title": "Judge Eval", "current_route": "/"},
+            )
+            assert conv_res.status_code == 201, conv_res.text
+            conv_id = conv_res.json()["id"]
+            asst_res = await client.post(
+                f"/api/v1/assistant/conversations/{conv_id}/messages",
+                headers=d1_hdr,
+                json={"content": "How much money is currently outstanding?", "current_route": "/"},
+            )
+            assert asst_res.status_code == 200, asst_res.text
+            asst_text = str(asst_res.json())
+            assert "18,50,000" in asst_text or "1850000" in asst_text
+
+            # 9. Disabling ENABLE_HACKATHON_DEMO still blocks all_authenticated mode
+            settings.enable_hackathon_demo = False
+            assert (await client.post("/api/v1/demo/workspace", headers=j1_hdr)).status_code == 403
+    finally:
+        settings.enable_hackathon_demo = orig_enabled
+        settings.demo_access_mode = orig_mode
+        settings.hackathon_demo_allowed_emails = orig_allowlist
+        settings.payment_provider = orig_pay_prov
+        settings.payment_mode = orig_pay_mode
+        settings.enable_payment_simulator = orig_sim_enabled

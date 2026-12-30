@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import AuthContext, get_auth_context
 from app.core.config import get_settings
 from app.core.exceptions import CollectIQError
+from app.core.rate_limit import SlidingWindowRateLimiter
 from app.core.security import create_access_token
 from app.database.session import get_db
 from app.models.enums import MembershipRole
@@ -24,6 +25,17 @@ from app.schemas.auth import AuthResponse, OrganizationSummary, UserSummary
 from app.services.demo_guard import assert_demo_access, is_user_allowed_for_demo
 
 router = APIRouter(prefix="/demo", tags=["demo_workspace"])
+
+# Per-user abuse protection against repeated workspace generation / resets
+_demo_provision_limiter = SlidingWindowRateLimiter(max_requests=6, window_seconds=600)
+_demo_reset_limiter = SlidingWindowRateLimiter(max_requests=3, window_seconds=600)
+
+
+def _check_demo_rate_limit(limiter: SlidingWindowRateLimiter, key: str, message: str) -> None:
+    if get_settings().app_env == "test":
+        return
+    if not limiter.allow(key):
+        raise CollectIQError(message, code="RATE_LIMITED", status_code=429)
 
 
 class DemoResetRequest(BaseModel):
@@ -49,6 +61,7 @@ def get_demo_status_route(
     existing = find_user_demo_org(db, ctx.user_id) if is_allowed else None
     return {
         "enabled": enabled,
+        "access_mode": settings.demo_access_mode,
         "allowlist_configured": allowlist_configured,
         "is_allowed": is_allowed,
         "is_current_org_demo": bool(ctx.organization.is_demo),
@@ -66,6 +79,11 @@ def load_or_create_demo_workspace_route(
 ) -> DemoWorkspaceResponse:
     """Create (idempotently) or switch into the authorized user's isolated synthetic demo org."""
     assert_demo_access(ctx.user.email)
+    _check_demo_rate_limit(
+        _demo_provision_limiter,
+        f"demo_ws:{ctx.user_id}",
+        "Too many demo workspace requests. Please wait a few minutes and try again.",
+    )
     org, created, summary = provision_demo_workspace(
         db,
         owner_user=ctx.user,
@@ -97,6 +115,11 @@ def reset_demo_workspace_route(
 ) -> DemoWorkspaceResponse:
     """Reset ONLY the authenticated authorized user's synthetic Sahyadri demo workspace."""
     assert_demo_access(ctx.user.email)
+    _check_demo_rate_limit(
+        _demo_reset_limiter,
+        f"demo_reset:{ctx.user_id}",
+        "Too many demo reset requests. Please wait a few minutes and try again.",
+    )
     if not payload.confirm:
         raise CollectIQError(
             "Explicit confirmation is required to reset the synthetic demo workspace.",

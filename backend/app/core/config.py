@@ -92,6 +92,7 @@ class Settings(BaseSettings):
 
     # Hackathon Demonstration Workspace (strictly disabled by default)
     enable_hackathon_demo: bool = False
+    demo_access_mode: Literal["restricted", "all_authenticated"] = "restricted"
     hackathon_demo_allowed_emails: str = ""
 
     # Private Dispute Evidence Storage (never uses unrestricted public URLs)

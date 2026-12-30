@@ -112,4 +112,42 @@ describe("Hackathon Demo Workspace Controls", () => {
       expect(screen.getByRole("button", { name: /Reset Demo Data/i })).toBeInTheDocument();
     });
   });
+
+  it("renders Explore Demo Workspace CTA in all_authenticated mode", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/api/v1/demo/status")) {
+        return new Response(
+          JSON.stringify({
+            enabled: true,
+            access_mode: "all_authenticated",
+            allowlist_configured: false,
+            is_allowed: true,
+            is_current_org_demo: false,
+            has_demo_workspace: false,
+            demo_organization_id: null,
+            demo_organization_name: null,
+            files: [],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <AuthProvider>
+            <LoadDemoWorkspaceCard compact />
+          </AuthProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Explore Demo Workspace/i })).toBeInTheDocument();
+    });
+  });
 });

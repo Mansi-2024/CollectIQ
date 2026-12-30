@@ -378,6 +378,10 @@ export function OverviewPage() {
             )
           )}
 
+          {data.open_invoices_count > 0 && !organization?.is_demo && (
+            <LoadDemoWorkspaceCard compact />
+          )}
+
           {data.open_invoices_count === 0 ? (
             <div className="space-y-4">
               <EmptyState
